@@ -15,28 +15,31 @@ class OnboardingPage extends StatefulWidget {
 }
 
 class _OnboardingPageState extends State<OnboardingPage> {
-  static const _slideCount = 3;
-  int _currentSlide = 0;
   static const _slides = [
     (
       icon: Icons.groups_outlined,
       title: 'Bring everyone along',
       body:
-          'Create a travel group and invite your people. Keep every plan in one shared space.',
+          'Create a travel group and invite your people. '
+          'Keep every plan in one shared space.',
     ),
     (
       icon: Icons.map_outlined,
       title: 'Make a plan together',
       body:
-          'Build your daily itinerary, compare flights and hotels, and share ideas with the group.',
+          'Build your daily itinerary, compare flights and hotels, '
+          'and share ideas with the group.',
     ),
     (
       icon: Icons.payments_outlined,
       title: 'Share the adventure',
       body:
-          'Track trip expenses and split costs, so everyone knows their share.',
+          'Track trip expenses and split costs, '
+          'so everyone knows their share.',
     ),
   ];
+  static int get _slideCount => _slides.length;
+  int _currentSlide = 0;
 
   void _next() {
     if (_currentSlide < _slideCount - 1) {

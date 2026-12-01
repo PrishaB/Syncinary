@@ -104,6 +104,7 @@ void main() {
           ),
           findsOneWidget,
         );
+        expect(find.byIcon(Icons.image_outlined), findsNothing);
         expect(find.bySemanticsLabel('Slide $slide of 3'), findsOneWidget);
         expect(find.byType(MyGroupsPage), findsNothing);
         expect(find.textContaining('Placeholder text'), findsNothing);
