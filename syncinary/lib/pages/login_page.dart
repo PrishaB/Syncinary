@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../services/group_service.dart';
+import '../services/google_auth_service.dart';
+import '../widgets/google_sign_in_button.dart';
 import '../theme/app_theme.dart';
 import 'groups/my_groups_page.dart';
 import 'signup_page.dart';
@@ -13,11 +16,13 @@ import 'package:package_info_plus/package_info_plus.dart';
 /// Uses the "Midnight Voyage" design system.
 /// ─────────────────────────────────────────────────────────
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key, this.auth, this.groupService});
+  const LoginPage({super.key, this.auth, this.groupService, this.firestore});
 
   /// Optional [FirebaseAuth] instance for dependency injection (testing).
   /// Falls back to [FirebaseAuth.instance] when null.
   final FirebaseAuth? auth;
+
+  final FirebaseFirestore? firestore;
 
   /// Passed through to [MyGroupsPage] on successful sign-in, so tests can
   /// supply a fake instead of the real Firestore/Auth singletons.
@@ -83,7 +88,7 @@ class _LoginPageState extends State<LoginPage>
 
   // ── Firebase sign-in ────────────────────────────────────
   Future<void> _signIn() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isLoading || !_formKey.currentState!.validate()) return;
 
     setState(() {
       _isLoading = true;
@@ -126,13 +131,50 @@ class _LoginPageState extends State<LoginPage>
     }
   }
 
+  Future<void> _signInWithGoogle() async {
+    if (_isLoading) return;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final user = await GoogleAuthService(
+        auth: widget.auth,
+        firestore: widget.firestore,
+      ).signIn();
+      if (!mounted || user == null) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => user.emailVerified
+              ? MyGroupsPage(service: widget.groupService)
+              : VerifyEmailPage(
+                  auth: widget.auth,
+                  groupService: widget.groupService,
+                ),
+        ),
+      );
+    } on FirebaseAuthException catch (error) {
+      if (mounted) {
+        setState(() => _errorMessage = googleSignInError(error.code));
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _errorMessage = googleSignInError('unknown'));
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
   /// Backfills the `users/{uid}` profile doc for accounts created before it
   /// existed (e.g. seeded directly in the Firebase Auth console) — without
   /// it, the Group flow can't find this account when someone invites them
   /// by email. Leaves an existing doc untouched.
   Future<void> _ensureUserProfile(User user) async {
     try {
-      final ref = FirebaseFirestore.instance.collection('users').doc(user.uid);
+      final ref = (widget.firestore ?? FirebaseFirestore.instance)
+          .collection('users')
+          .doc(user.uid);
       final doc = await ref.get();
       if (doc.exists) return;
       final email = (user.email ?? '').trim().toLowerCase();
@@ -151,13 +193,20 @@ class _LoginPageState extends State<LoginPage>
   }
 
   void _signUp() {
-    Navigator.of(
-      context,
-    ).pushReplacement(MaterialPageRoute(builder: (_) => const SignUpPage()));
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => SignUpPage(
+          auth: widget.auth,
+          firestore: widget.firestore,
+          groupService: widget.groupService,
+        ),
+      ),
+    );
   }
 
   // ── Firebase password reset ─────────────────────────────
   Future<void> _resetPassword() async {
+    if (_isLoading) return;
     final email = _emailController.text.trim();
     if (email.isEmpty ||
         !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
@@ -314,7 +363,7 @@ class _LoginPageState extends State<LoginPage>
         ),
         const SizedBox(height: 24),
 
-        // App name with gradient text
+        // App name
         const Text(
           'Syncinary',
           style: TextStyle(
@@ -367,6 +416,11 @@ class _LoginPageState extends State<LoginPage>
                 _buildErrorBanner(),
                 const SizedBox(height: 16),
               ],
+
+              if (kIsWeb)
+                GoogleSignInButton(
+                  onPressed: _isLoading ? null : _signInWithGoogle,
+                ),
 
               // ── Email field ────────────────────
               TextFormField(

@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../theme/app_theme.dart';
+import '../services/google_auth_service.dart';
+import '../services/group_service.dart';
+import '../widgets/google_sign_in_button.dart';
+import 'groups/my_groups_page.dart';
 import 'login_page.dart';
 import 'verify_email_page.dart';
 
@@ -10,7 +15,7 @@ import 'verify_email_page.dart';
 /// Uses the "Midnight Voyage" design system.
 /// ─────────────────────────────────────────────────────────
 class SignUpPage extends StatefulWidget {
-  const SignUpPage({super.key, this.auth, this.firestore});
+  const SignUpPage({super.key, this.auth, this.firestore, this.groupService});
 
   /// Optional [FirebaseAuth] instance for dependency injection (testing).
   /// Falls back to [FirebaseAuth.instance] when null.
@@ -18,6 +23,8 @@ class SignUpPage extends StatefulWidget {
 
   /// Optional database for offline tests; defaults to the Firebase instance.
   final FirebaseFirestore? firestore;
+
+  final GroupService? groupService;
 
   @override
   State<SignUpPage> createState() => _SignUpPageState();
@@ -105,7 +112,11 @@ class _SignUpPageState extends State<SignUpPage>
 
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) => VerifyEmailPage(auth: widget.auth, sendOnOpen: true),
+          builder: (_) => VerifyEmailPage(
+            auth: widget.auth,
+            sendOnOpen: true,
+            groupService: widget.groupService,
+          ),
         ),
       );
     } on FirebaseAuthException catch (e) {
@@ -118,6 +129,41 @@ class _SignUpPageState extends State<SignUpPage>
       setState(() {
         _errorMessage = 'An unexpected error occurred. Please try again.';
       });
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _signInWithGoogle() async {
+    if (_isLoading) return;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final user = await GoogleAuthService(
+        auth: widget.auth,
+        firestore: widget.firestore,
+      ).signIn();
+      if (!mounted || user == null) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => user.emailVerified
+              ? MyGroupsPage(service: widget.groupService)
+              : VerifyEmailPage(
+                  auth: widget.auth,
+                  groupService: widget.groupService,
+                ),
+        ),
+      );
+    } on FirebaseAuthException catch (error) {
+      if (mounted) {
+        setState(() => _errorMessage = googleSignInError(error.code));
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _errorMessage = googleSignInError('unknown'));
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -200,7 +246,7 @@ class _SignUpPageState extends State<SignUpPage>
         ),
         const SizedBox(height: 24),
 
-        // App name with gradient text
+        // App name
         const Text(
           'Syncinary',
           style: TextStyle(
@@ -253,6 +299,11 @@ class _SignUpPageState extends State<SignUpPage>
                 _buildErrorBanner(),
                 const SizedBox(height: 16),
               ],
+
+              if (kIsWeb)
+                GoogleSignInButton(
+                  onPressed: _isLoading ? null : _signInWithGoogle,
+                ),
 
               // ── Name field ────────────────────
               TextFormField(
@@ -358,7 +409,11 @@ class _SignUpPageState extends State<SignUpPage>
                     ? null
                     : () => Navigator.of(context).pushReplacement(
                         MaterialPageRoute(
-                          builder: (_) => LoginPage(auth: widget.auth),
+                          builder: (_) => LoginPage(
+                            auth: widget.auth,
+                            firestore: widget.firestore,
+                            groupService: widget.groupService,
+                          ),
                         ),
                       ),
                 style: TextButton.styleFrom(
