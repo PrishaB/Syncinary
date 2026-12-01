@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createRecommendationDataLoader } = require('./recommendationData');
+const { createRecommendationDataLoader, createRecommendationStore } = require('./recommendationData');
 const { MAX_MEMBERS } = require('./llmDataFilter');
 
 function fakeFirestore(docs) {
@@ -56,4 +56,48 @@ test('does not read member docs for a non-member', async () => {
   const raw = await createRecommendationDataLoader(fs).loadRawData({ uid: 'a', groupId: 'g', travelResults: [] });
   assert.deepEqual(fs.calls.getAll, []);
   assert.deepEqual(raw.users, {});
+});
+
+function fakeStoreFirestore(failures = 0) {
+  const attempts = [];
+  let left = failures;
+  return {
+    attempts,
+    collection: (c) => ({
+      doc: (id) => ({
+        collection: (sub) => ({
+          add: async (record) => {
+            attempts.push({ path: `${c}/${id}/${sub}`, record });
+            if (left-- > 0) throw new Error('unavailable');
+            return { id: 'new1' };
+          },
+        }),
+      }),
+    }),
+  };
+}
+
+const SAVE_ARGS = { groupId: 'g', uid: 'a', request: { destination: 'Lisbon' }, data: { summary: 's' } };
+const storeOptions = { delayMs: 0, serverTimestamp: () => 'TS', now: () => new Date('2026-01-02T03:04:05Z') };
+
+test('[104-6] saveRecommendation writes the record and returns id and ISO createdAt', async () => {
+  const fs = fakeStoreFirestore();
+  const saved = await createRecommendationStore(fs, storeOptions).saveRecommendation(SAVE_ARGS);
+  assert.deepEqual(saved, { id: 'new1', createdAt: '2026-01-02T03:04:05.000Z' });
+  assert.deepEqual(fs.attempts, [
+    {
+      path: 'groups/g/previousRecommendations',
+      record: { groupId: 'g', requestedBy: 'a', request: { destination: 'Lisbon' }, data: { summary: 's' }, createdAt: 'TS' },
+    },
+  ]);
+});
+
+test('[104-6] saveRecommendation retries exactly once', async () => {
+  const retried = fakeStoreFirestore(1);
+  await createRecommendationStore(retried, storeOptions).saveRecommendation(SAVE_ARGS);
+  assert.equal(retried.attempts.length, 2);
+
+  const failing = fakeStoreFirestore(5);
+  await assert.rejects(createRecommendationStore(failing, storeOptions).saveRecommendation(SAVE_ARGS));
+  assert.equal(failing.attempts.length, 2);
 });

@@ -14,7 +14,7 @@ const {
   RECOMMENDATION_USER_LIMIT,
 } = require('./server');
 const { createGeminiClient } = require('./geminiClient');
-const { createRecommendationDataLoader } = require('./recommendationData');
+const { createRecommendationDataLoader, createRecommendationStore } = require('./recommendationData');
 const { buildRecommendationPayload } = require('./llmDataFilter');
 const { buildRecommendationPrompt, RECOMMENDATION_OUTPUT_SCHEMA } = require('./recommendationPrompt');
 
@@ -43,9 +43,30 @@ const VALID_REPLY = {
 function fakeFirestore(docs) {
   const snap = (path) => ({ id: path.split('/')[1], exists: path in docs, data: () => docs[path] });
   const calls = { getAll: 0 };
+  const added = [];
   return {
     calls,
-    collection: (c) => ({ doc: (id) => ({ path: `${c}/${id}`, get: async () => snap(`${c}/${id}`) }) }),
+    added,
+    // `failAdds` makes that many leading add() calls throw, to exercise the retry.
+    failAdds: 0,
+    collection(c) {
+      return {
+        doc: (id) => ({
+          path: `${c}/${id}`,
+          get: async () => snap(`${c}/${id}`),
+          collection: (sub) => ({
+            add: async (record) => {
+              if (this.failAdds > 0) {
+                this.failAdds -= 1;
+                throw new Error('LEAK_firestore_unavailable');
+              }
+              added.push({ path: `${c}/${id}/${sub}`, record });
+              return { id: `rec${added.length}` };
+            },
+          }),
+        }),
+      };
+    },
     getAll: async (...refs) => {
       calls.getAll += 1;
       return refs.map((r) => snap(r.path));
@@ -83,6 +104,7 @@ function setup({ geminiFetch, loadRawData, geminiClient, docs = DOCS } = {}) {
   const calls = { verify: 0, load: 0 };
   const firestore = fakeFirestore(docs);
   const loader = createRecommendationDataLoader(firestore);
+  const store = createRecommendationStore(firestore, { delayMs: 0, serverTimestamp: () => 'SERVER_TS' });
   setRecommendationDeps({
     log: () => {},
     verifyIdToken: async (header) => {
@@ -96,6 +118,7 @@ function setup({ geminiFetch, loadRawData, geminiClient, docs = DOCS } = {}) {
         calls.load += 1;
         return loader.loadRawData(args);
       }),
+    saveRecommendation: (args) => store.saveRecommendation(args),
     geminiClient:
       geminiClient ||
       createGeminiClient({
@@ -134,8 +157,64 @@ test('[104-4] POST /recommendations with a valid token returns the parsed recomm
   const { geminiRequests } = setup();
   const res = await post(BODY);
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { ok: true, data: VALID_REPLY });
+  assert.equal(res.body.ok, true);
+  assert.deepEqual(res.body.data, VALID_REPLY);
   assert.equal(geminiRequests.length, 1);
+});
+
+test('[104-6] the recommendation is saved before the response, with id and createdAt', async () => {
+  const { firestore } = setup();
+  const res = await post({ ...BODY, uid: 'attacker' });
+  assert.equal(res.status, 200);
+  assert.equal(firestore.added.length, 1);
+  const [{ path, record }] = firestore.added;
+  assert.equal(path, 'groups/g1/previousRecommendations');
+  assert.deepEqual(record, {
+    groupId: 'g1',
+    requestedBy: UID,
+    request: BODY.search,
+    data: VALID_REPLY,
+    createdAt: 'SERVER_TS',
+  });
+  assert.equal(res.body.id, 'rec1');
+  assert.ok(!Number.isNaN(Date.parse(res.body.createdAt)));
+});
+
+test('[104-6] one failed write is retried and the call still succeeds', async () => {
+  const { firestore } = setup();
+  firestore.failAdds = 1;
+  const res = await post(BODY);
+  assert.equal(res.status, 200);
+  assert.equal(firestore.added.length, 1);
+});
+
+test('[104-6] two failed writes return 503 persist_failed with no data and no leaked error', async () => {
+  const { firestore } = setup();
+  firestore.failAdds = 2;
+  const res = await post(BODY);
+  assert.equal(res.status, 503);
+  assert.equal(res.body.error, 'persist_failed');
+  assert.ok(!('data' in res.body));
+  assert.ok(!JSON.stringify(res.body).includes('LEAK_'));
+  assert.equal(firestore.added.length, 0);
+});
+
+test('[104-6] requests that fail before a valid reply write nothing', async () => {
+  const cases = [
+    { geminiFetch: async () => ({ ok: false, status: 500, json: async () => ({}) }) },
+    { geminiFetch: geminiReply('not json') },
+    { geminiFetch: geminiReply(JSON.stringify({ nope: true })) },
+  ];
+  for (const options of cases) {
+    const { firestore } = setup(options);
+    assert.notEqual((await post(BODY)).status, 200);
+    assert.equal(firestore.added.length, 0);
+  }
+  const { firestore } = setup();
+  await post({ ...BODY, groupId: 'g2' });
+  await post({ ...BODY, groupId: 'missing' });
+  await post(BODY, { token: 'bad' });
+  assert.equal(firestore.added.length, 0);
 });
 
 test('the Gemini request carries the search and results but no identity data, and ignores a body uid', async () => {

@@ -18,6 +18,7 @@ const STATUS_BY_ERROR = Object.freeze({
   upstream_error: 502,
   network_error: 502,
   missing_api_key: 503,
+  persist_failed: 503,
   timeout: 504,
 });
 
@@ -36,6 +37,7 @@ const MESSAGES = Object.freeze({
   upstream_error: 'The recommendation service is unavailable.',
   network_error: 'Could not reach the recommendation service.',
   missing_api_key: 'Recommendations are not configured on the server.',
+  persist_failed: 'The recommendation could not be saved. Try again.',
   timeout: 'The recommendation service took too long to respond.',
 });
 
@@ -93,10 +95,12 @@ function rateLimitedHandler(req, res) {
  * @param {{
  *   loadRawData: (args: {uid: string, groupId: string, travelResults: object[]}) => Promise<object>,
  *   geminiClient: {generateRecommendation: Function},
+ *   saveRecommendation: (args: {groupId: string, uid: string, request: object, data: object}) =>
+ *     Promise<{id: string, createdAt: string}>,
  *   log?: (line: string) => void,
  * }} deps
  */
-function createRecommendationsHandler({ loadRawData, geminiClient, log = console.error }) {
+function createRecommendationsHandler({ loadRawData, geminiClient, saveRecommendation, log = console.error }) {
   return async function recommendationsHandler(req, res) {
     const startedAt = Date.now();
     const fail = (error, { status = STATUS_BY_ERROR[error], retryAfterSeconds } = {}) => {
@@ -138,7 +142,20 @@ function createRecommendationsHandler({ loadRawData, geminiClient, log = console
       const parsed = parseRecommendationResponse(generated.text);
       if (!parsed.ok) return fail(parsed.error);
 
-      return res.json({ ok: true, data: parsed.data });
+      // Persist before responding so the client never shows a recommendation that isn't saved.
+      let saved;
+      try {
+        saved = await saveRecommendation({
+          groupId: body.groupId,
+          uid,
+          request: filtered.payload.currentSearch || {},
+          data: parsed.data,
+        });
+      } catch {
+        return fail('persist_failed');
+      }
+
+      return res.json({ ok: true, id: saved.id, data: parsed.data, createdAt: saved.createdAt });
     } catch {
       return fail('upstream_error', { status: 500 });
     }

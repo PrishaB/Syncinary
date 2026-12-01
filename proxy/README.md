@@ -222,8 +222,12 @@ Runs the whole FR-104 pipeline for the Flutter app (#107, #86). Mounted in
   (`GOOGLE_APPLICATION_CREDENTIALS`, see `.env.example`).
 - Body `{groupId, search: {destination, startDate, query}, travelResults: [...]}`
   (32 kb max). Group and member docs are read server-side.
-- Reply `{ok: true, data}` or `{ok: false, error, message}`; `message` is
-  always a fixed string, never upstream text.
+- Reply `{ok: true, id, data, createdAt}` or `{ok: false, error, message}`;
+  `message` is always a fixed string, never upstream text.
+- The validated `data` is saved to
+  `groups/{groupId}/previousRecommendations/{id}` (with `requestedBy`, the
+  sanitized `request` and `createdAt`) *before* the reply, retrying the write
+  once. If it still fails the reply is `persist_failed` with no `data`.
 
 | error | HTTP |
 |---|---|
@@ -235,7 +239,7 @@ Runs the whole FR-104 pipeline for the Flutter app (#107, #86). Mounted in
 | `empty_payload` | 422 |
 | `rate_limited` (+`Retry-After`) | 429 |
 | `invalid_json`, `schema_mismatch`, `invalid_response`, `upstream_error`, `network_error` | 502 |
-| `missing_api_key`; Firestore/admin unavailable (`upstream_error`) | 503 |
+| `missing_api_key`, `persist_failed`; Firestore/admin unavailable (`upstream_error`) | 503 |
 | `timeout` | 504 |
 | unexpected server error (`upstream_error`) | 500 |
 
