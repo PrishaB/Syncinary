@@ -107,20 +107,38 @@ void main() {
           colors.textPrimary,
           colors.textSecondary,
           colors.textMuted,
+          colors.accentStart,
           colors.accentEnd,
+          colors.success,
+          colors.warning,
           colors.error,
         ]) {
           expect(contrast(text, surface), greaterThanOrEqualTo(4.5));
         }
+        for (final text in [colors.textPrimary, colors.textSecondary]) {
+          expect(contrast(text, surface), greaterThanOrEqualTo(7));
+        }
       }
-      for (final color in colors.brandGradient.colors) {
-        expect(contrast(Colors.white, color), greaterThanOrEqualTo(4.5));
-      }
-      final scheme = buildAppTheme(brightness: colors.brightness).colorScheme;
+      expect(contrast(Colors.white, colors.brand), greaterThanOrEqualTo(4.5));
+      final theme = buildAppTheme(brightness: colors.brightness);
+      final scheme = theme.colorScheme;
       expect(
         contrast(scheme.onPrimary, scheme.primary),
         greaterThanOrEqualTo(4.5),
       );
+      for (final surface in [
+        colors.background,
+        colors.surface,
+        colors.surfaceLight,
+      ]) {
+        for (final outline in [
+          theme.inputDecorationTheme.enabledBorder!.borderSide.color,
+          theme.outlinedButtonTheme.style!.side!.resolve({})!.color,
+          theme.chipTheme.side!.color,
+        ]) {
+          expect(contrast(outline, surface), greaterThanOrEqualTo(3));
+        }
+      }
     }
   });
 
@@ -133,7 +151,7 @@ void main() {
           theme: buildAppTheme(),
           home: Scaffold(
             body: Center(
-              child: GradientButton(
+              child: PrimaryButton(
                 onPressed: () => activations++,
                 label: 'Continue',
               ),
@@ -150,7 +168,7 @@ void main() {
           theme: buildAppTheme(),
           home: Scaffold(
             body: Center(
-              child: GradientButton(
+              child: PrimaryButton(
                 onPressed: () => activations++,
                 label: 'Continue',
                 isLoading: true,
@@ -159,7 +177,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.byType(GradientButton));
+      await tester.tap(find.byType(PrimaryButton));
       expect(activations, 1);
       await tester.pumpWidget(const SizedBox.shrink());
     },

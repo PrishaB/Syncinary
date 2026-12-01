@@ -121,7 +121,7 @@ class _UserPreferencesPageState extends State<UserPreferencesPage> {
     return Scaffold(
       appBar: const GradientAppBar(title: 'Set Preferences'),
       body: Container(
-        decoration: BoxDecoration(gradient: AppColors.of(context).backgroundGradient),
+        decoration: BoxDecoration(color: AppColors.of(context).background),
         child: SafeArea(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
@@ -146,7 +146,7 @@ class _UserPreferencesPageState extends State<UserPreferencesPage> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
-            GradientButton(onPressed: _load, label: 'Retry'),
+            PrimaryButton(onPressed: _load, label: 'Retry'),
           ],
         ),
       ),
@@ -164,7 +164,10 @@ class _UserPreferencesPageState extends State<UserPreferencesPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Your travel preferences', style: AppTextStyles.of(context).headline),
+                Text(
+                  'Your travel preferences',
+                  style: AppTextStyles.of(context).headline,
+                ),
                 const SizedBox(height: 8),
                 Text(
                   'These preferences are saved to your account and apply '
@@ -178,15 +181,15 @@ class _UserPreferencesPageState extends State<UserPreferencesPage> {
                     liveRegion: true,
                     child: Text(
                       _saveError!,
-                      style: AppTextStyles.of(context).body.copyWith(
-                        color: AppColors.of(context).error,
-                      ),
+                      style: AppTextStyles.of(
+                        context,
+                      ).body.copyWith(color: AppColors.of(context).error),
                     ),
                   ),
                   const SizedBox(height: 16),
                 ],
                 Align(
-                  child: GradientButton(
+                  child: PrimaryButton(
                     key: const Key('save_preferences'),
                     onPressed: _saving ? null : _save,
                     isLoading: _saving,
@@ -229,7 +232,10 @@ class _UserPreferencesPageState extends State<UserPreferencesPage> {
           enabled: !_saving,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           style: AppTextStyles.of(context).body,
-          decoration: AppDecorations.inputDecoration(context, label: field.amountLabel),
+          decoration: AppDecorations.inputDecoration(
+            context,
+            label: field.amountLabel,
+          ),
           validator: (value) {
             final text = value?.trim() ?? '';
             if (text.isEmpty) return null;

@@ -91,7 +91,7 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: GradientButton(
+                      child: PrimaryButton(
                         onPressed: () => Navigator.of(
                           dialogContext,
                         ).pop(controller.text.trim()),
@@ -244,7 +244,7 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
                     width: 72,
                     height: 72,
                     decoration: BoxDecoration(
-                      gradient: AppColors.of(context).brandGradient,
+                      color: AppColors.of(context).brand,
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(

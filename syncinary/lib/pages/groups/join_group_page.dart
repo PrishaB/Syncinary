@@ -195,7 +195,7 @@ class _JoinGroupPageState extends State<JoinGroupPage> {
                 ),
               ],
               const SizedBox(height: 18),
-              GradientButton(
+              PrimaryButton(
                 onPressed: _busy ? null : _joinWithCode,
                 label: 'Join',
                 icon: Icons.login_rounded,

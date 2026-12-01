@@ -1476,7 +1476,7 @@ _showItemDialog(
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: GradientButton(
+                      child: PrimaryButton(
                         onPressed: () {
                           final title = titleController.text.trim();
                           if (title.isEmpty) return;

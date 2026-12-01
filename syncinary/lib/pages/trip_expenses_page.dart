@@ -375,7 +375,7 @@ class _AddExpenseForm extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 18),
-          GradientButton(
+          PrimaryButton(
             onPressed: busy || split.validationError != null ? null : onAdd,
             label: 'Add',
             isLoading: busy,

@@ -119,7 +119,10 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
       await _auth.signOut();
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => LoginPage(auth: widget.auth, groupService: widget.groupService)),
+        MaterialPageRoute(
+          builder: (_) =>
+              LoginPage(auth: widget.auth, groupService: widget.groupService),
+        ),
         (_) => false,
       );
     } catch (_) {
@@ -137,9 +140,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
       canPop: false,
       child: Scaffold(
         body: Container(
-          decoration: BoxDecoration(
-            gradient: AppColors.of(context).backgroundGradient,
-          ),
+          decoration: BoxDecoration(color: AppColors.of(context).background),
           child: SafeArea(
             child: Center(
               child: SingleChildScrollView(
@@ -171,7 +172,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
                         style: AppTextStyles.of(context).body,
                       ),
                       const SizedBox(height: 24),
-                      GradientButton(
+                      PrimaryButton(
                         onPressed: _busy ? null : _checkVerification,
                         label: "Check verification",
                         isLoading: _busy,

@@ -60,9 +60,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
         body: Container(
           width: double.infinity,
           height: double.infinity,
-          decoration: BoxDecoration(
-            gradient: AppColors.of(context).backgroundGradient,
-          ),
+          decoration: BoxDecoration(color: AppColors.of(context).background),
           child: SafeArea(
             child: Center(
               child: SingleChildScrollView(

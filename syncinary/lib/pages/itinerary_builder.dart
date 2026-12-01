@@ -82,7 +82,7 @@ class _itineraryState extends State<itinerary_builder> {
               onSelected: (airport) => setState(() => _originAirport = airport),
             ),
             const SizedBox(height: 28),
-            GradientButton(
+            PrimaryButton(
               onPressed: () => updateDisplay(1),
               label: 'Continue',
               icon: Icons.arrow_forward_rounded,
@@ -107,7 +107,7 @@ class _itineraryState extends State<itinerary_builder> {
                   setState(() => _destinationAirport = airport),
             ),
             const SizedBox(height: 28),
-            GradientButton(
+            PrimaryButton(
               onPressed: () => updateDisplay(2),
               label: 'Continue',
               icon: Icons.arrow_forward_rounded,
@@ -169,7 +169,7 @@ class _itineraryState extends State<itinerary_builder> {
               },
             ),
             const SizedBox(height: 28),
-            GradientButton(
+            PrimaryButton(
               onPressed: () => updateDisplay(3),
               label: 'Continue',
               icon: Icons.arrow_forward_rounded,
@@ -270,7 +270,7 @@ class _itineraryState extends State<itinerary_builder> {
               ),
             ),
             const SizedBox(height: 28),
-            GradientButton(
+            PrimaryButton(
               onPressed: _loading ? null : _handleSearch,
               label: _searchType == SearchType.flights
                   ? 'Search Flights'
@@ -381,17 +381,8 @@ class _itineraryState extends State<itinerary_builder> {
                 width: 72,
                 height: 72,
                 decoration: BoxDecoration(
-                  gradient: AppColors.of(context).brandGradient,
+                  color: AppColors.of(context).brand,
                   shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.of(
-                        context,
-                      ).accentStart.withValues(alpha: 0.1),
-                      blurRadius: 28,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
                 ),
                 child: Icon(icon, color: Colors.white, size: 32),
               ),

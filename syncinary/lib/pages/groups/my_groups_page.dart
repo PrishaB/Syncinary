@@ -75,7 +75,7 @@ class _MyGroupsPageState extends State<MyGroupsPage> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: GradientButton(
+                      child: PrimaryButton(
                         onPressed: () => Navigator.of(
                           dialogContext,
                         ).pop(controller.text.trim()),
@@ -202,7 +202,7 @@ class _MyGroupsPageState extends State<MyGroupsPage> {
                                   ),
                                 ]
                               : [
-                                  GradientButton(
+                                  PrimaryButton(
                                     label: 'Add Group',
                                     icon: Icons.add_rounded,
                                     onPressed: _busy ? null : _addGroup,
@@ -302,7 +302,7 @@ class _GroupTile extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  gradient: AppColors.of(context).brandGradient,
+                  color: AppColors.of(context).brand,
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(

@@ -19,9 +19,7 @@ class _TripDraft extends StatelessWidget {
     appBar: const GradientAppBar(title: 'Trip draft'),
     body: Container(
       key: const Key('trip-background'),
-      decoration: BoxDecoration(
-        gradient: AppColors.of(context).backgroundGradient,
-      ),
+      decoration: BoxDecoration(color: AppColors.of(context).background),
       padding: const EdgeInsets.all(20),
       child: Column(
         children: [
@@ -99,7 +97,7 @@ void main() {
                   .widget<Container>(find.byKey(const Key('trip-background')))
                   .decoration
               as BoxDecoration;
-      expect(decoration.gradient!.colors.first, AppColors.light.background);
+      expect(decoration.color, AppColors.light.background);
 
       await _openSettings(tester);
       expect(

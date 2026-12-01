@@ -46,7 +46,7 @@ class _GroupPreferencesPageState extends State<GroupPreferencesPage> {
         ],
       ),
       body: Container(
-        decoration: BoxDecoration(gradient: AppColors.of(context).backgroundGradient),
+        decoration: BoxDecoration(color: AppColors.of(context).background),
         child: SafeArea(
           child: StreamBuilder<GroupPreferencesSummary?>(
             key: ObjectKey(_summary),
@@ -69,7 +69,7 @@ class _GroupPreferencesPageState extends State<GroupPreferencesPage> {
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 16),
-                        GradientButton(onPressed: _refresh, label: 'Retry'),
+                        PrimaryButton(onPressed: _refresh, label: 'Retry'),
                       ],
                     ),
                   ),
@@ -87,7 +87,10 @@ class _GroupPreferencesPageState extends State<GroupPreferencesPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(widget.groupName, style: AppTextStyles.of(context).headline),
+                        Text(
+                          widget.groupName,
+                          style: AppTextStyles.of(context).headline,
+                        ),
                         const SizedBox(height: 8),
                         Text(
                           'Plan around what your group enjoys.',
@@ -225,7 +228,9 @@ class _PreferenceCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             '${summary.responseCount} ${summary.responseCount == 1 ? 'response' : 'responses'}',
-            style: AppTextStyles.of(context).body.copyWith(color: AppColors.of(context).textSecondary),
+            style: AppTextStyles.of(
+              context,
+            ).body.copyWith(color: AppColors.of(context).textSecondary),
           ),
           const SizedBox(height: 20),
           if (!summary.isVisible)
@@ -233,16 +238,16 @@ class _PreferenceCard extends StatelessWidget {
               summary.responseCount == 0
                   ? 'No responses yet.'
                   : 'Summary appears after at least ${GroupPreferencesSummary.minimumResponses} members answer this category.',
-              style: AppTextStyles.of(context).body.copyWith(
-                color: AppColors.of(context).textSecondary,
-              ),
+              style: AppTextStyles.of(
+                context,
+              ).body.copyWith(color: AppColors.of(context).textSecondary),
             )
           else if (summary.field.input == PreferenceInput.amount) ...[
             Text(
               '${summary.field.id == 'budgetPerPersonUsd' ? '\$' : ''}${summary.average!.toStringAsFixed(0)}',
-              style: AppTextStyles.of(context).headline.copyWith(
-                color: AppColors.of(context).accentEnd,
-              ),
+              style: AppTextStyles.of(
+                context,
+              ).headline.copyWith(color: AppColors.of(context).accentEnd),
             ),
             const SizedBox(height: 8),
             Text(
@@ -274,7 +279,10 @@ class _PreferenceCard extends StatelessWidget {
                             spacing: 12,
                             runSpacing: 4,
                             children: [
-                              Text(option.key, style: AppTextStyles.of(context).body),
+                              Text(
+                                option.key,
+                                style: AppTextStyles.of(context).body,
+                              ),
                               Text(
                                 '${option.value} of ${summary.responseCount} (${(option.value / summary.responseCount * 100).round()}%)',
                                 style: AppTextStyles.of(context).body.copyWith(
@@ -302,9 +310,9 @@ class _PreferenceCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               'Only selected options count as responses. Members may choose more than one.',
-              style: AppTextStyles.of(context).body.copyWith(
-                color: AppColors.of(context).textSecondary,
-              ),
+              style: AppTextStyles.of(
+                context,
+              ).body.copyWith(color: AppColors.of(context).textSecondary),
             ),
           ],
         ],

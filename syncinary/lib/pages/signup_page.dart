@@ -191,9 +191,7 @@ class _SignUpPageState extends State<SignUpPage>
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: BoxDecoration(
-          gradient: AppColors.of(context).backgroundGradient,
-        ),
+        decoration: BoxDecoration(color: AppColors.of(context).background),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -225,22 +223,13 @@ class _SignUpPageState extends State<SignUpPage>
   Widget _buildBranding() {
     return Column(
       children: [
-        // Animated icon orb
+        // Solid brand badge
         Container(
           width: 80,
           height: 80,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: AppColors.of(context).brandGradient,
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.of(
-                  context,
-                ).accentStart.withValues(alpha: 0.12),
-                blurRadius: 32,
-                spreadRadius: 0,
-              ),
-            ],
+            color: AppColors.of(context).brand,
           ),
           child: const Icon(
             Icons.flight_takeoff_rounded,
@@ -405,7 +394,7 @@ class _SignUpPageState extends State<SignUpPage>
               const SizedBox(height: 28),
 
               // ── Sign Up button ─────────────────
-              GradientButton(
+              PrimaryButton(
                 onPressed: _isLoading ? null : _signUp,
                 label: 'Sign Up',
                 isLoading: _isLoading,

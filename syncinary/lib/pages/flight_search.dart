@@ -167,7 +167,7 @@ class _flightSearchState extends State<flight_search> {
                       style: AppTextStyles.of(context).subtitle,
                     ),
                     const SizedBox(height: 16),
-                    GradientButton(
+                    PrimaryButton(
                       onPressed: () => Navigator.pop(sheetContext),
                       label: 'Close',
                       icon: Icons.close_rounded,
@@ -363,7 +363,7 @@ class _FlightCard extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  gradient: AppColors.of(context).brandGradient,
+                  color: AppColors.of(context).brand,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
@@ -521,7 +521,7 @@ class _FlightCard extends StatelessWidget {
                 ignoring: isLoading,
                 child: Opacity(
                   opacity: isLoading ? 0.5 : 1,
-                  child: GradientButton(
+                  child: PrimaryButton(
                     onPressed: onSelect,
                     label: buttonLabel,
                     icon: Icons.arrow_forward_rounded,

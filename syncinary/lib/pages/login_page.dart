@@ -296,9 +296,7 @@ class _LoginPageState extends State<LoginPage>
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: BoxDecoration(
-          gradient: AppColors.of(context).backgroundGradient,
-        ),
+        decoration: BoxDecoration(color: AppColors.of(context).background),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -342,22 +340,13 @@ class _LoginPageState extends State<LoginPage>
   Widget _buildBranding() {
     return Column(
       children: [
-        // Animated icon orb
+        // Solid brand badge
         Container(
           width: 80,
           height: 80,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: AppColors.of(context).brandGradient,
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.of(
-                  context,
-                ).accentStart.withValues(alpha: 0.12),
-                blurRadius: 32,
-                spreadRadius: 0,
-              ),
-            ],
+            color: AppColors.of(context).brand,
           ),
           child: const Icon(
             Icons.flight_takeoff_rounded,
@@ -515,7 +504,7 @@ class _LoginPageState extends State<LoginPage>
               const SizedBox(height: 20),
 
               // ── Sign In button ─────────────────
-              GradientButton(
+              PrimaryButton(
                 onPressed: _isLoading ? null : _signIn,
                 label: 'Sign In',
                 isLoading: _isLoading,

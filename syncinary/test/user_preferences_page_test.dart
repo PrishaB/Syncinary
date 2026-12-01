@@ -331,8 +331,8 @@ void main() {
     await tester.pump();
 
     expect(service.saveCalls, 1);
-    expect(tester.widget<GradientButton>(_save).onPressed, isNull);
-    expect(tester.widget<GradientButton>(_save).isLoading, isTrue);
+    expect(tester.widget<PrimaryButton>(_save).onPressed, isNull);
+    expect(tester.widget<PrimaryButton>(_save).isLoading, isTrue);
     expect(tester.widget<TextFormField>(_budget).enabled, isFalse);
     for (final chip in tester.widgetList<FilterChip>(find.byType(FilterChip))) {
       expect(chip.onSelected, isNull);
@@ -348,7 +348,7 @@ void main() {
 
     service.pendingSave!.complete();
     await tester.pumpAndSettle();
-    expect(tester.widget<GradientButton>(_save).onPressed, isNotNull);
+    expect(tester.widget<PrimaryButton>(_save).onPressed, isNotNull);
     expect(tester.widget<TextFormField>(_budget).enabled, isTrue);
     expect((await storedUser())!['preferences']['activities'], ['Hiking']);
     expect(find.text('Preferences saved.'), findsOneWidget);
