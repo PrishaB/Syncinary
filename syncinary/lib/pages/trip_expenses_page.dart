@@ -1,23 +1,25 @@
 import 'package:flutter/material.dart';
+import '../widgets/page_body.dart';
 import '../models/expense.dart';
+import '../models/expense_split.dart';
 import '../models/group.dart';
 import '../services/expense_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/confirmation_dialog.dart';
+import '../widgets/expense_split_editor.dart';
 import '../widgets/gradient_app_bar.dart';
 
 /// Three-panel "Cost Splitter" layout: itemized expenses, a total + add-expense
-/// form, and a per-person breakdown of what each member has added — an expense
-/// is attributed entirely to whoever added it, not split across the group by
-/// default. Panels stack vertically below [_wideBreakpoint] so the page still
-/// works at phone width.
-const double _wideBreakpoint = 760;
-
-enum _SplitChoice { justMe, selected }
+/// form, and each member's allocated costs. Expenses default to personal, with
+/// equal and custom percentage splits. Panels stack below [_wideBreakpoint].
+const double _wideBreakpoint = 1120;
 
 class TripExpensesPage extends StatefulWidget {
-  const TripExpensesPage({super.key, required this.group, ExpenseService? service})
-      : _service = service;
+  const TripExpensesPage({
+    super.key,
+    required this.group,
+    ExpenseService? service,
+  }) : _service = service;
 
   final Group group;
   final ExpenseService? _service;
@@ -32,8 +34,8 @@ class _TripExpensesPageState extends State<TripExpensesPage> {
   final _amountController = TextEditingController();
   String? _formError;
   bool _busy = false;
-  _SplitChoice _splitChoice = _SplitChoice.justMe;
-  List<GroupMember> _splitMembers = const [];
+  late ExpenseSplit _split = ExpenseSplit(splitWith: [_service.currentUserId]);
+  late final _expenses = _service.expensesStream(widget.group.id);
 
   @override
   void dispose() {
@@ -43,53 +45,41 @@ class _TripExpensesPageState extends State<TripExpensesPage> {
   }
 
   Future<void> _addExpense() async {
+    if (_busy) return;
     final name = _nameController.text.trim();
     final amount = double.tryParse(_amountController.text.trim());
-    if (name.isEmpty || amount == null || amount <= 0) {
+    if (name.isEmpty ||
+        amount == null ||
+        !amount.isFinite ||
+        amount <= 0 ||
+        !(amount * 100).isFinite ||
+        (amount * 100).round() == 0) {
       setState(() => _formError = 'Enter a name and a valid cost.');
       return;
     }
-    final splitWith = _splitChoice == _SplitChoice.justMe
-        ? [_service.currentUserId]
-        : _splitMembers.map((m) => m.id).toList();
+    if (_split.validationError != null) return;
     setState(() {
       _busy = true;
       _formError = null;
     });
     try {
-      await _service.addExpense(widget.group.id, name: name, amount: amount, splitWith: splitWith);
+      await _service.addExpense(
+        widget.group.id,
+        name: name,
+        amount: amount,
+        splitWith: _split.splitWith,
+        splitPercentages: _split.percentages,
+      );
+      if (!mounted) return;
       _nameController.clear();
       _amountController.clear();
     } catch (e) {
-      if (mounted) setState(() => _formError = 'Couldn\'t save the expense: $e');
+      if (mounted) {
+        setState(() => _formError = 'Couldn\'t save the expense: $e');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  Future<void> _onSplitChoiceChanged(_SplitChoice? choice) async {
-    if (choice == _SplitChoice.justMe) {
-      setState(() {
-        _splitChoice = _SplitChoice.justMe;
-        _splitMembers = const [];
-      });
-      return;
-    }
-    await _editSplitMembers();
-  }
-
-  Future<void> _editSplitMembers() async {
-    final members = widget.group.members;
-    final picked = await _showSplitMembersDialog(
-      context,
-      members: members,
-      initiallySelected: _splitMembers.isEmpty ? members : _splitMembers,
-    );
-    if (picked == null || !mounted) return;
-    setState(() {
-      _splitChoice = _SplitChoice.selected;
-      _splitMembers = picked;
-    });
   }
 
   Future<void> _deleteExpense(Expense expense) async {
@@ -103,8 +93,9 @@ class _TripExpensesPageState extends State<TripExpensesPage> {
       await _service.deleteExpense(widget.group.id, expense.id);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Couldn\'t delete the expense: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Couldn\'t delete the expense: $e')),
+        );
       }
     }
   }
@@ -112,92 +103,93 @@ class _TripExpensesPageState extends State<TripExpensesPage> {
   @override
   Widget build(BuildContext context) {
     final currentUserId = _service.currentUserId;
-    final isAdmin = widget.group.memberById(currentUserId)?.role == GroupRole.admin;
+    final isAdmin =
+        widget.group.memberById(currentUserId)?.role == GroupRole.admin;
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
       appBar: const GradientAppBar(title: 'Cost Splitter'),
-      body: Container(
-        decoration: BoxDecoration(gradient: AppColors.of(context).backgroundGradient),
-        child: SafeArea(
-          child: StreamBuilder<List<Expense>>(
-            stream: _service.expensesStream(widget.group.id),
-            builder: (context, snapshot) {
-              final expenses = snapshot.data ?? const <Expense>[];
-              final total = expenses.fold<double>(0, (sum, e) => sum + e.amount);
-              final members = widget.group.members;
+      body: PageBody(
+        maxWidth: 1440,
+        child: StreamBuilder<List<Expense>>(
+          stream: _expenses,
+          builder: (context, snapshot) {
+            final expenses = snapshot.data ?? const <Expense>[];
+            final total = expenses.fold<double>(0, (sum, e) => sum + e.amount);
+            final members = widget.group.members;
 
-              // Each expense is split evenly only across its own splitWith list
-              // (just the adder by default) — not across the whole group.
-              final totalsByMember = <String, double>{for (final m in members) m.id: 0};
-              for (final expense in expenses) {
-                final perPerson = expense.amount / expense.splitWith.length;
-                for (final uid in expense.splitWith) {
-                  totalsByMember[uid] = (totalsByMember[uid] ?? 0) + perPerson;
-                }
+            // Use the same cent allocation as the percentage preview.
+            final totalsByMember = <String, double>{
+              for (final m in members) m.id: 0,
+            };
+            for (final expense in expenses) {
+              for (final share
+                  in expense.split.amountsFor(expense.amount).entries) {
+                totalsByMember[share.key] =
+                    (totalsByMember[share.key] ?? 0) + share.value;
               }
+            }
 
-              final breakdown = _ItemizedBreakdown(
-                expenses: expenses,
-                currentUserId: currentUserId,
-                isAdmin: isAdmin,
-                onDelete: _deleteExpense,
-              );
-              final addForm = _AddExpenseForm(
-                total: total,
-                nameController: _nameController,
-                amountController: _amountController,
-                error: _formError,
-                busy: _busy,
-                onAdd: _addExpense,
-                splitChoice: _splitChoice,
-                splitMembers: _splitMembers,
-                onSplitChoiceChanged: _onSplitChoiceChanged,
-                onEditSplitMembers: _editSplitMembers,
-              );
-              final splitPanel = _PerPersonPanel(
-                members: members,
-                total: total,
-                totalsByMember: totalsByMember,
-              );
+            final breakdown = _ItemizedBreakdown(
+              expenses: expenses,
+              currentUserId: currentUserId,
+              isAdmin: isAdmin,
+              onDelete: _deleteExpense,
+              members: members,
+            );
+            final addForm = _AddExpenseForm(
+              total: total,
+              nameController: _nameController,
+              amountController: _amountController,
+              error: _formError,
+              busy: _busy,
+              onAdd: _addExpense,
+              split: _split,
+              members: members,
+              currentUserId: currentUserId,
+              onSplitChanged: (split) => setState(() => _split = split),
+            );
+            final splitPanel = _PerPersonPanel(
+              members: members,
+              total: total,
+              totalsByMember: totalsByMember,
+            );
 
-              return LayoutBuilder(
-                builder: (context, constraints) {
-                  final padding = const EdgeInsets.fromLTRB(24, 88, 24, 32);
-                  if (constraints.maxWidth >= _wideBreakpoint) {
-                    return SingleChildScrollView(
-                      padding: padding,
-                      child: IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: breakdown),
-                            const SizedBox(width: 16),
-                            Expanded(child: addForm),
-                            const SizedBox(width: 16),
-                            Expanded(child: splitPanel),
-                          ],
-                        ),
-                      ),
-                    );
-                  }
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final padding = const EdgeInsets.fromLTRB(20, 24, 20, 32);
+                if (constraints.maxWidth >=
+                    _wideBreakpoint *
+                        MediaQuery.textScalerOf(context).scale(1)) {
                   return SingleChildScrollView(
                     padding: padding,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        breakdown,
-                        const SizedBox(height: 20),
-                        addForm,
-                        const SizedBox(height: 20),
-                        splitPanel,
+                        Expanded(child: breakdown),
+                        const SizedBox(width: 16),
+                        Expanded(child: addForm),
+                        const SizedBox(width: 16),
+                        Expanded(child: splitPanel),
                       ],
                     ),
                   );
-                },
-              );
-            },
-          ),
+                }
+                return SingleChildScrollView(
+                  padding: padding,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      breakdown,
+                      const SizedBox(height: 20),
+                      addForm,
+                      const SizedBox(height: 20),
+                      splitPanel,
+                    ],
+                  ),
+                );
+              },
+            );
+          },
         ),
       ),
     );
@@ -210,12 +202,14 @@ class _ItemizedBreakdown extends StatelessWidget {
     required this.currentUserId,
     required this.isAdmin,
     required this.onDelete,
+    required this.members,
   });
 
   final List<Expense> expenses;
   final String currentUserId;
   final bool isAdmin;
   final ValueChanged<Expense> onDelete;
+  final List<GroupMember> members;
 
   @override
   Widget build(BuildContext context) {
@@ -229,30 +223,54 @@ class _ItemizedBreakdown extends StatelessWidget {
           Text('Itemized Breakdown', style: AppTextStyles.of(context).title),
           const SizedBox(height: 14),
           if (expenses.isEmpty)
-            Text('No expenses yet.',
-                style: AppTextStyles.of(context).body.copyWith(color: AppColors.of(context).textMuted))
+            Text(
+              'No expenses yet.',
+              style: AppTextStyles.of(
+                context,
+              ).body.copyWith(color: AppColors.of(context).textMuted),
+            )
           else
             ...expenses.map((expense) {
               final canDelete = isAdmin || expense.addedBy == currentUserId;
+              final percentages = expense.split.percentagesByMember;
+              final amounts = expense.split.amountsFor(expense.amount);
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        '${expense.name}: \$${expense.amount.toStringAsFixed(2)}',
-                        style: AppTextStyles.of(context).body,
-                      ),
-                    ),
-                    if (canDelete)
-                      InkWell(
-                        onTap: () => onDelete(expense),
-                        borderRadius: BorderRadius.circular(20),
-                        child: Padding(
-                          padding: EdgeInsets.all(4),
-                          child: Icon(Icons.close_rounded, size: 16, color: AppColors.of(context).textMuted),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${expense.name}: \$${expense.amount.toStringAsFixed(2)}',
+                            style: AppTextStyles.of(context).body,
+                          ),
                         ),
-                      ),
+                        if (canDelete)
+                          InkWell(
+                            onTap: () => onDelete(expense),
+                            borderRadius: BorderRadius.circular(20),
+                            child: Padding(
+                              padding: EdgeInsets.all(4),
+                              child: Icon(
+                                Icons.close_rounded,
+                                size: 16,
+                                color: AppColors.of(context).textMuted,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    for (final share in amounts.entries)
+                      if ((percentages[share.key] ?? 0) > 0)
+                        Text(
+                          '${_memberName(share.key)} · ${percentages[share.key]!.toStringAsFixed(2)}% · \$${share.value.toStringAsFixed(2)}',
+                          style: AppTextStyles.of(context).caption.copyWith(
+                            color: AppColors.of(context).textSecondary,
+                          ),
+                        ),
                   ],
                 ),
               );
@@ -260,6 +278,13 @@ class _ItemizedBreakdown extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _memberName(String id) {
+    for (final member in members) {
+      if (member.id == id) return member.username;
+    }
+    return 'Former member';
   }
 }
 
@@ -271,10 +296,10 @@ class _AddExpenseForm extends StatelessWidget {
     required this.error,
     required this.busy,
     required this.onAdd,
-    required this.splitChoice,
-    required this.splitMembers,
-    required this.onSplitChoiceChanged,
-    required this.onEditSplitMembers,
+    required this.split,
+    required this.members,
+    required this.currentUserId,
+    required this.onSplitChanged,
   });
 
   final double total;
@@ -283,10 +308,10 @@ class _AddExpenseForm extends StatelessWidget {
   final String? error;
   final bool busy;
   final VoidCallback onAdd;
-  final _SplitChoice splitChoice;
-  final List<GroupMember> splitMembers;
-  final ValueChanged<_SplitChoice?> onSplitChoiceChanged;
-  final VoidCallback onEditSplitMembers;
+  final ExpenseSplit split;
+  final List<GroupMember> members;
+  final String currentUserId;
+  final ValueChanged<ExpenseSplit> onSplitChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -298,64 +323,63 @@ class _AddExpenseForm extends StatelessWidget {
         children: [
           Text('Total', style: AppTextStyles.of(context).subtitle),
           const SizedBox(height: 4),
-          Text('\$${total.toStringAsFixed(2)}', style: AppTextStyles.of(context).headline),
+          Text(
+            '\$${total.toStringAsFixed(2)}',
+            style: AppTextStyles.of(context).headline,
+          ),
           const SizedBox(height: 24),
           Align(
             alignment: Alignment.centerLeft,
-            child: Text('Add a custom expense', style: AppTextStyles.of(context).body),
+            child: Text(
+              'Add a custom expense',
+              style: AppTextStyles.of(context).body,
+            ),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: nameController,
+            enabled: !busy,
             style: AppTextStyles.of(context).body,
-            decoration: AppDecorations.inputDecoration(context, label: 'Expense Name'),
+            decoration: AppDecorations.inputDecoration(
+              context,
+              label: 'Expense Name',
+            ),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: amountController,
+            enabled: !busy,
             style: AppTextStyles.of(context).body,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: AppDecorations.inputDecoration(context, label: 'Cost'),
           ),
+          const SizedBox(height: 18),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: amountController,
+            builder: (context, value, _) => ExpenseSplitEditor(
+              members: members,
+              currentUserId: currentUserId,
+              value: split,
+              amount: double.tryParse(value.text.trim()) ?? 0,
+              enabled: !busy,
+              onChanged: onSplitChanged,
+            ),
+          ),
           if (error != null) ...[
             const SizedBox(height: 10),
-            Text(error!, style: AppTextStyles.of(context).caption.copyWith(color: AppColors.of(context).error)),
-          ],
-          const SizedBox(height: 18),
-          GradientButton(onPressed: busy ? null : onAdd, label: 'Add', isLoading: busy),
-          const SizedBox(height: 18),
-          DropdownButtonFormField<_SplitChoice>(
-            key: ValueKey(splitChoice),
-            initialValue: splitChoice,
-            isExpanded: true,
-            dropdownColor: AppColors.of(context).surfaceLight,
-            style: AppTextStyles.of(context).body,
-            decoration: AppDecorations.inputDecoration(context, label: 'Split cost'),
-            items: const [
-              DropdownMenuItem(
-                value: _SplitChoice.justMe,
-                child: Text('Just Me', overflow: TextOverflow.ellipsis),
-              ),
-              DropdownMenuItem(
-                value: _SplitChoice.selected,
-                child: Text('Split Evenly With...', overflow: TextOverflow.ellipsis),
-              ),
-            ],
-            onChanged: onSplitChoiceChanged,
-          ),
-          if (splitChoice == _SplitChoice.selected) ...[
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: InkWell(
-                onTap: onEditSplitMembers,
-                child: Text(
-                  'Splitting with: ${splitMembers.map((m) => m.username).join(', ')}',
-                  style: AppTextStyles.of(context).caption.copyWith(color: AppColors.of(context).accentEnd),
-                ),
-              ),
+            Text(
+              error!,
+              style: AppTextStyles.of(
+                context,
+              ).caption.copyWith(color: AppColors.of(context).error),
             ),
           ],
+          const SizedBox(height: 18),
+          GradientButton(
+            onPressed: busy || split.validationError != null ? null : onAdd,
+            label: 'Add',
+            isLoading: busy,
+          ),
         ],
       ),
     );
@@ -406,7 +430,11 @@ class _PerPersonPanel extends StatelessWidget {
                       CircleAvatar(
                         radius: 14,
                         backgroundColor: AppColors.of(context).surfaceLight,
-                        child: Icon(Icons.person, size: 16, color: AppColors.of(context).textMuted),
+                        child: Icon(
+                          Icons.person,
+                          size: 16,
+                          color: AppColors.of(context).textMuted,
+                        ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -427,12 +455,17 @@ class _PerPersonPanel extends StatelessWidget {
                             value: percent / 100,
                             minHeight: 6,
                             backgroundColor: AppColors.of(context).surfaceLight,
-                            valueColor: AlwaysStoppedAnimation(AppColors.of(context).accentEnd),
+                            valueColor: AlwaysStoppedAnimation(
+                              AppColors.of(context).accentEnd,
+                            ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text('${percent.toStringAsFixed(0)}%', style: AppTextStyles.of(context).caption),
+                      Text(
+                        '${percent.toStringAsFixed(0)}%',
+                        style: AppTextStyles.of(context).caption,
+                      ),
                     ],
                   ),
                 ],
@@ -440,139 +473,6 @@ class _PerPersonPanel extends StatelessWidget {
             );
           }),
         ],
-      ),
-    );
-  }
-}
-
-/// Multi-select dialog for picking which group members share an expense
-/// evenly. Returns the chosen members, or null if the user cancelled.
-Future<List<GroupMember>?> _showSplitMembersDialog(
-  BuildContext context, {
-  required List<GroupMember> members,
-  required List<GroupMember> initiallySelected,
-}) {
-  return showDialog<List<GroupMember>>(
-    context: context,
-    barrierColor: Colors.black.withValues(alpha: 0.6),
-    builder: (_) =>
-        _SplitMembersDialog(members: members, initiallySelected: initiallySelected),
-  );
-}
-
-class _SplitMembersDialog extends StatefulWidget {
-  const _SplitMembersDialog({required this.members, required this.initiallySelected});
-
-  final List<GroupMember> members;
-  final List<GroupMember> initiallySelected;
-
-  @override
-  State<_SplitMembersDialog> createState() => _SplitMembersDialogState();
-}
-
-class _SplitMembersDialogState extends State<_SplitMembersDialog> {
-  late final Set<String> _selectedIds =
-      widget.initiallySelected.map((m) => m.id).toSet();
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          gradient: AppColors.of(context).brandGradient,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.of(context).accentStart.withValues(alpha: 0.4),
-              blurRadius: 30,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Split Evenly With...',
-                textAlign: TextAlign.center,
-                style: AppTextStyles.of(context).title.copyWith(color: Colors.white)),
-            const SizedBox(height: 18),
-            ...widget.members.map((member) {
-              final isSelected = _selectedIds.contains(member.id);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Material(
-                  color: isSelected
-                      ? Colors.white.withValues(alpha: 0.3)
-                      : Colors.white.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => setState(() {
-                      if (isSelected) {
-                        _selectedIds.remove(member.id);
-                      } else {
-                        _selectedIds.add(member.id);
-                      }
-                    }),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 16,
-                            backgroundColor: Colors.white.withValues(alpha: 0.25),
-                            child: Text(
-                              member.username.isNotEmpty
-                                  ? member.username[0].toUpperCase()
-                                  : '?',
-                              style: const TextStyle(
-                                  color: Colors.white, fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(member.username,
-                                style: AppTextStyles.of(context).body.copyWith(color: Colors.white)),
-                          ),
-                          if (isSelected)
-                            const Icon(Icons.check_circle_rounded, color: Colors.white),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  backgroundColor: Colors.white,
-                  foregroundColor: AppColors.of(context).accentStart,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  elevation: 0,
-                ),
-                onPressed: _selectedIds.isEmpty
-                    ? null
-                    : () => Navigator.of(context).pop(
-                          widget.members.where((m) => _selectedIds.contains(m.id)).toList(),
-                        ),
-                child: Text('Confirm Selection',
-                    style: AppTextStyles.of(context).button.copyWith(color: AppColors.of(context).accentStart)),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text('Cancel', style: AppTextStyles.of(context).button.copyWith(color: Colors.white70)),
-            ),
-          ],
-        ),
       ),
     );
   }

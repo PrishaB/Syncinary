@@ -10,6 +10,19 @@ class UserNotFoundException implements Exception {
   final String email;
 }
 
+/// Thrown by [GroupService.transferAdmin] when the chosen member is no
+/// longer in the group (e.g. they left while the dialog was open).
+class MemberNotFoundException implements Exception {
+  MemberNotFoundException(this.username);
+  final String username;
+}
+
+/// Thrown by [GroupService.transferAdmin] when the current user is no longer
+/// an admin of the group (e.g. another admin demoted or removed them).
+class NotAdminException implements Exception {
+  const NotAdminException();
+}
+
 /// Firestore-backed data access for the Group feature.
 ///
 /// Stateless wrapper around [FirebaseFirestore] / [FirebaseAuth] — accepts
@@ -86,33 +99,49 @@ class GroupService {
   /// writes `members` + a `memberIds` array kept in sync with its keys.
   /// Deletes the group doc entirely if [mutate] empties the member list.
   ///
-  /// This is a read-then-write rather than a transaction: two admins editing
-  /// membership at the exact same instant could race. Acceptable for a
-  /// small-group travel app; revisit with `runTransaction` (or a Cloud
-  /// Function) if that ever becomes a real concern.
+  /// `memberIds` doubles as the join order: joining appends with
+  /// `arrayUnion`, so index 0 is the longest-tenured member. [mutate] gets
+  /// that order as `joinOrder`, and the rewrite below preserves it (map key
+  /// order from Firestore is not join order, so it can't be rebuilt from
+  /// `members.keys`).
+  ///
+  /// Runs in a transaction so a membership change made by someone else
+  /// between the read and the write (e.g. a member leaving) can't be
+  /// overwritten: Firestore retries [mutate] against the fresh data instead.
+  /// [mutate] may throw to abort without writing anything.
   Future<void> _updateMembers(
     String groupId,
-    void Function(Map<String, Map<String, dynamic>> members) mutate,
-  ) async {
+    void Function(
+      Map<String, Map<String, dynamic>> members,
+      List<String> joinOrder,
+    ) mutate,
+  ) {
     final ref = _groups.doc(groupId);
-    final snap = await ref.get();
-    final data = Map<String, dynamic>.from(snap.data() ?? const {});
-    final raw = data['members'] as Map<String, dynamic>? ?? const {};
-    final members = raw.map(
-      (key, value) => MapEntry(key, Map<String, dynamic>.from(value as Map)),
-    );
-    mutate(members);
-    if (members.isEmpty) {
-      await ref.delete();
-    } else {
-      // set() rather than update(): passing a nested map to update() gets
-      // deep-merged by some Firestore client/test implementations instead of
-      // replacing the field outright, which would silently resurrect a
-      // removed member. set() with the full document data avoids that.
-      data['members'] = members;
-      data['memberIds'] = members.keys.toList();
-      await ref.set(data);
-    }
+    return _firestore.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      final data = Map<String, dynamic>.from(snap.data() ?? const {});
+      final raw = data['members'] as Map<String, dynamic>? ?? const {};
+      final members = raw.map(
+        (key, value) => MapEntry(key, Map<String, dynamic>.from(value as Map)),
+      );
+      final joinOrder = List<String>.from(data['memberIds'] as List? ?? const []);
+      mutate(members, joinOrder);
+      if (members.isEmpty) {
+        tx.delete(ref);
+      } else {
+        // set() rather than update(): passing a nested map to update() gets
+        // deep-merged by some Firestore client/test implementations instead of
+        // replacing the field outright, which would silently resurrect a
+        // removed member. set() with the full document data avoids that.
+        data['members'] = members;
+        data['memberIds'] = [
+          ...joinOrder.where(members.containsKey),
+          // Safety net: a member missing from memberIds goes to the end.
+          ...members.keys.where((id) => !joinOrder.contains(id)),
+        ];
+        tx.set(ref, data);
+      }
+    });
   }
 
   Future<Group> createGroup(String name) async {
@@ -136,30 +165,81 @@ class GroupService {
   Future<void> renameGroup(Group group, String newName) =>
       _groups.doc(group.id).update({'name': newName});
 
+  /// If [members] is non-empty but has no admin, promotes the longest-tenured
+  /// member (earliest in [joinOrder]), so a group is never left without one.
+  static void _ensureAdmin(
+    Map<String, Map<String, dynamic>> members,
+    List<String> joinOrder,
+  ) {
+    if (members.isEmpty) return;
+    if (members.values.any((m) => m['role'] == 'admin')) return;
+    final heir = joinOrder.firstWhere(
+      members.containsKey,
+      orElse: () => members.keys.first,
+    );
+    members[heir]!['role'] = 'admin';
+  }
+
+  /// Removes the current user, promoting a new admin if needed.
   Future<void> leaveGroup(Group group) =>
-      _updateMembers(group.id, (members) => members.remove(currentUserId));
+      _updateMembers(group.id, (members, joinOrder) {
+        members.remove(currentUserId);
+        _ensureAdmin(members, joinOrder);
+      });
 
   Future<void> deleteGroup(Group group) => _groups.doc(group.id).delete();
 
+  /// Removes [member], promoting a new admin if needed. The UI never lets an
+  /// admin remove themselves, but two admins on stale screens can remove
+  /// each other.
   Future<void> removeMember(Group group, GroupMember member) =>
-      _updateMembers(group.id, (members) => members.remove(member.id));
+      _updateMembers(group.id, (members, joinOrder) {
+        members.remove(member.id);
+        _ensureAdmin(members, joinOrder);
+      });
 
+  /// Makes [newAdmin] the admin and demotes the current user. Both checks run
+  /// against the group as stored now, not the possibly stale [group], and
+  /// happen before either role changes, so a failed transfer never leaves
+  /// the group without an admin.
+  ///
+  /// Throws [NotAdminException] if the current user is no longer an admin,
+  /// or [MemberNotFoundException] if [newAdmin] is no longer in the group.
   Future<void> transferAdmin(Group group, GroupMember newAdmin) =>
-      _updateMembers(group.id, (members) {
-        members[currentUserId]?['role'] = 'user';
-        members[newAdmin.id]?['role'] = 'admin';
+      _updateMembers(group.id, (members, _) {
+        final me = members[currentUserId];
+        final target = members[newAdmin.id];
+        if (me == null || me['role'] != 'admin') throw const NotAdminException();
+        if (target == null) throw MemberNotFoundException(newAdmin.username);
+        me['role'] = 'user';
+        target['role'] = 'admin';
       });
 
   /// Looks the invitee up in `users` by email and creates a pending invite
-  /// for them — they must accept it from the Join Group screen. Throws
-  /// [UserNotFoundException] if nobody has signed up with that email yet.
-  Future<void> inviteMemberByEmail(Group group, String email, GroupRole role) async {
+  /// for them — they must accept it from the Join Group screen. No email is
+  /// sent. Returns the invitee's username (or [email] if their profile has
+  /// none) so the caller can say who was invited.
+  ///
+  /// Any member can invite, but only an admin can invite someone as an
+  /// admin. The admin check reads the group as stored now, not the possibly
+  /// stale [group].
+  ///
+  /// Throws [UserNotFoundException] if nobody has signed up with that email
+  /// yet, or [NotAdminException] if a non-admin asks for [GroupRole.admin].
+  Future<String> inviteMemberByEmail(Group group, String email, GroupRole role) async {
+    if (role == GroupRole.admin) {
+      final current = await _groups.doc(group.id).get();
+      if (!current.exists || !isAdmin(Group.fromDoc(current))) {
+        throw const NotAdminException();
+      }
+    }
     final trimmed = email.trim().toLowerCase();
     final matches = await _users.where('email', isEqualTo: trimmed).limit(1).get();
     if (matches.docs.isEmpty) {
       throw UserNotFoundException(trimmed);
     }
     final recipient = matches.docs.first;
+    final recipientUsername = recipient.data()['username'];
     final senderUsername = await _currentUsername();
 
     await _invites.add({
@@ -173,6 +253,9 @@ class GroupService {
       'status': 'pending',
       'createdAt': FieldValue.serverTimestamp(),
     });
+    return recipientUsername is String && recipientUsername.trim().isNotEmpty
+        ? recipientUsername
+        : trimmed;
   }
 
   /// Adds the current user to a group they're not a member of yet, without
@@ -193,8 +276,15 @@ class GroupService {
     });
   }
 
+  /// Joins the group whose invite code is [code]. Also accepts a whole
+  /// invite link (e.g. `syncinary.app/join/ABC123`, which older versions of
+  /// the Invite Members dialog shared) by using the part after the last `/`.
   Future<bool> joinByCode(String code) async {
-    final trimmed = code.trim().toUpperCase();
+    var input = code.trim();
+    while (input.endsWith('/')) {
+      input = input.substring(0, input.length - 1);
+    }
+    final trimmed = input.substring(input.lastIndexOf('/') + 1).trim().toUpperCase();
     if (trimmed.isEmpty) return false;
     final mapping = await _inviteCodes.doc(trimmed).get();
     final groupId = mapping.data()?['groupId'] as String?;
