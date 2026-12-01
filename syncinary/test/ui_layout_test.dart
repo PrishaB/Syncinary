@@ -97,28 +97,49 @@ void main() {
           : (dark + .05) / (light + .05);
     }
 
-    for (final surface in [
-      AppColors.background,
-      AppColors.surface,
-      AppColors.surfaceLight,
-    ]) {
-      for (final text in [
-        AppColors.textPrimary,
-        AppColors.textSecondary,
-        AppColors.textMuted,
-        AppColors.accentEnd,
-        AppColors.error,
+    for (final colors in [AppColors.dark, AppColors.light]) {
+      for (final surface in [
+        colors.background,
+        colors.surface,
+        colors.surfaceLight,
       ]) {
-        expect(contrast(text, surface), greaterThanOrEqualTo(4.5));
+        for (final text in [
+          colors.textPrimary,
+          colors.textSecondary,
+          colors.textMuted,
+          colors.accentStart,
+          colors.accentEnd,
+          colors.success,
+          colors.warning,
+          colors.error,
+        ]) {
+          expect(contrast(text, surface), greaterThanOrEqualTo(4.5));
+        }
+        for (final text in [colors.textPrimary, colors.textSecondary]) {
+          expect(contrast(text, surface), greaterThanOrEqualTo(7));
+        }
+      }
+      expect(contrast(Colors.white, colors.brand), greaterThanOrEqualTo(4.5));
+      final theme = buildAppTheme(brightness: colors.brightness);
+      final scheme = theme.colorScheme;
+      expect(
+        contrast(scheme.onPrimary, scheme.primary),
+        greaterThanOrEqualTo(4.5),
+      );
+      for (final surface in [
+        colors.background,
+        colors.surface,
+        colors.surfaceLight,
+      ]) {
+        for (final outline in [
+          theme.inputDecorationTheme.enabledBorder!.borderSide.color,
+          theme.outlinedButtonTheme.style!.side!.resolve({})!.color,
+          theme.chipTheme.side!.color,
+        ]) {
+          expect(contrast(outline, surface), greaterThanOrEqualTo(3));
+        }
       }
     }
-    for (final color in AppColors.brandGradient.colors) {
-      expect(contrast(Colors.white, color), greaterThanOrEqualTo(4.5));
-    }
-    expect(
-      contrast(AppColors.background, AppColors.accentStart),
-      greaterThanOrEqualTo(4.5),
-    );
   });
 
   testWidgets(
@@ -130,7 +151,7 @@ void main() {
           theme: buildAppTheme(),
           home: Scaffold(
             body: Center(
-              child: GradientButton(
+              child: PrimaryButton(
                 onPressed: () => activations++,
                 label: 'Continue',
               ),
@@ -147,7 +168,7 @@ void main() {
           theme: buildAppTheme(),
           home: Scaffold(
             body: Center(
-              child: GradientButton(
+              child: PrimaryButton(
                 onPressed: () => activations++,
                 label: 'Continue',
                 isLoading: true,
@@ -156,21 +177,25 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.byType(GradientButton));
+      await tester.tap(find.byType(PrimaryButton));
       expect(activations, 1);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
-  for (final viewport in [
-    (name: 'phone', size: const Size(390, 844), scale: 1.0),
-    (name: 'compact', size: const Size(320, 568), scale: 1.0),
-    (name: 'tablet', size: const Size(900, 900), scale: 1.0),
-    (name: 'desktop', size: const Size(1600, 1000), scale: 1.0),
-    (name: 'large-text', size: const Size(390, 844), scale: 2.0),
+  for (final (brightness, viewport) in [
+    for (final brightness in Brightness.values)
+      for (final viewport in [
+        (name: 'phone', size: const Size(390, 844), scale: 1.0),
+        (name: 'compact', size: const Size(320, 568), scale: 1.0),
+        (name: 'tablet', size: const Size(900, 900), scale: 1.0),
+        (name: 'desktop', size: const Size(1600, 1000), scale: 1.0),
+        (name: 'large-text', size: const Size(390, 844), scale: 2.0),
+      ])
+        (brightness, viewport),
   ]) {
     testWidgets(
-      '[N301-3] main screens fit ${viewport.name} with reachable actions',
+      '[N301-3] main screens fit ${viewport.name} in ${brightness.name} mode with reachable actions',
       (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = viewport.size;
@@ -227,7 +252,7 @@ void main() {
             RepaintBoundary(
               key: _boundaryKey,
               child: MaterialApp(
-                theme: buildAppTheme(),
+                theme: buildAppTheme(brightness: brightness),
                 debugShowCheckedModeBanner: false,
                 builder: (context, child) => MediaQuery(
                   data: MediaQuery.of(
@@ -252,7 +277,7 @@ void main() {
                 .first;
             expect(tester.getSize(box).width, lessThanOrEqualTo(1440));
           }
-          await _capture(tester, '${viewport.name}-$name');
+          await _capture(tester, '${brightness.name}-${viewport.name}-$name');
           if (action != null) {
             await tester.ensureVisible(find.text(action));
             await tester.pumpAndSettle();
@@ -283,7 +308,7 @@ void main() {
             )
             .width;
         expect(dialogWidth, lessThanOrEqualTo(480));
-        await _capture(tester, '${viewport.name}-new-group');
+        await _capture(tester, '${brightness.name}-${viewport.name}-new-group');
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
         await show(JoinGroupPage(service: groups), 'join');
@@ -320,7 +345,7 @@ void main() {
         await tester.tap(find.text('Invite Members'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        await _capture(tester, '${viewport.name}-invite');
+        await _capture(tester, '${brightness.name}-${viewport.name}-invite');
         await tester.ensureVisible(find.text('Cancel'));
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
@@ -329,7 +354,7 @@ void main() {
         await tester.tap(find.text('Travelers'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        await _capture(tester, '${viewport.name}-travelers');
+        await _capture(tester, '${brightness.name}-${viewport.name}-travelers');
         await show(
           HotelSearch(
             initialResults: [

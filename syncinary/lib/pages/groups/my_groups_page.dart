@@ -43,17 +43,18 @@ class _MyGroupsPageState extends State<MyGroupsPage> {
         child: SingleChildScrollView(
           child: Container(
             padding: const EdgeInsets.all(24),
-            decoration: AppDecorations.glassCard(),
+            decoration: AppDecorations.glassCard(context),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('New Group', style: AppTextStyles.title),
+                Text('New Group', style: AppTextStyles.of(context).title),
                 const SizedBox(height: 18),
                 TextField(
                   controller: controller,
                   autofocus: true,
-                  style: AppTextStyles.body,
+                  style: AppTextStyles.of(context).body,
                   decoration: AppDecorations.inputDecoration(
+                    context,
                     label: 'Group name',
                     prefixIcon: Icons.group_outlined,
                   ),
@@ -66,15 +67,15 @@ class _MyGroupsPageState extends State<MyGroupsPage> {
                         onPressed: () => Navigator.of(dialogContext).pop(),
                         child: Text(
                           'Cancel',
-                          style: AppTextStyles.button.copyWith(
-                            color: AppColors.textSecondary,
+                          style: AppTextStyles.of(context).button.copyWith(
+                            color: AppColors.of(context).textSecondary,
                           ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: GradientButton(
+                      child: PrimaryButton(
                         onPressed: () => Navigator.of(
                           dialogContext,
                         ).pop(controller.text.trim()),
@@ -132,7 +133,10 @@ class _MyGroupsPageState extends State<MyGroupsPage> {
         title: 'My Groups',
         actions: [
           IconButton(
-            icon: const Icon(Icons.logout_rounded, color: AppColors.textMuted),
+            icon: Icon(
+              Icons.logout_rounded,
+              color: AppColors.of(context).textMuted,
+            ),
             tooltip: 'Log out',
             onPressed: () async {
               await _service.auth.signOut();
@@ -160,7 +164,9 @@ class _MyGroupsPageState extends State<MyGroupsPage> {
                 return Center(
                   child: Text(
                     'Something went wrong loading your groups.',
-                    style: AppTextStyles.body.copyWith(color: AppColors.error),
+                    style: AppTextStyles.of(
+                      context,
+                    ).body.copyWith(color: AppColors.of(context).error),
                   ),
                 );
               }
@@ -175,14 +181,14 @@ class _MyGroupsPageState extends State<MyGroupsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Your next adventure starts here.',
-                          style: AppTextStyles.headline,
+                          style: AppTextStyles.of(context).headline,
                         ),
                         const SizedBox(height: 8),
-                        const Text(
+                        Text(
                           'Keep your people, plans, and shared costs together.',
-                          style: AppTextStyles.subtitle,
+                          style: AppTextStyles.of(context).subtitle,
                         ),
                         const SizedBox(height: 24),
                         Wrap(
@@ -196,7 +202,7 @@ class _MyGroupsPageState extends State<MyGroupsPage> {
                                   ),
                                 ]
                               : [
-                                  GradientButton(
+                                  PrimaryButton(
                                     label: 'Add Group',
                                     icon: Icons.add_rounded,
                                     onPressed: _busy ? null : _addGroup,
@@ -219,7 +225,7 @@ class _MyGroupsPageState extends State<MyGroupsPage> {
                     ),
                   ),
                   if (groups.isEmpty)
-                    const SliverFillRemaining(
+                    SliverFillRemaining(
                       hasScrollBody: false,
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -227,13 +233,13 @@ class _MyGroupsPageState extends State<MyGroupsPage> {
                           Icon(
                             Icons.travel_explore_rounded,
                             size: 56,
-                            color: AppColors.accentEnd,
+                            color: AppColors.of(context).accentEnd,
                           ),
                           SizedBox(height: 16),
                           Text(
                             'No groups yet.\nCreate or join one to get started.',
                             textAlign: TextAlign.center,
-                            style: AppTextStyles.subtitle,
+                            style: AppTextStyles.of(context).subtitle,
                           ),
                         ],
                       ),
@@ -289,14 +295,14 @@ class _GroupTile extends StatelessWidget {
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-          decoration: AppDecorations.glassCard(),
+          decoration: AppDecorations.glassCard(context),
           child: Row(
             children: [
               Container(
                 width: 44,
                 height: 44,
-                decoration: const BoxDecoration(
-                  gradient: AppColors.brandGradient,
+                decoration: BoxDecoration(
+                  color: AppColors.of(context).brand,
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
@@ -312,12 +318,14 @@ class _GroupTile extends StatelessWidget {
                   children: [
                     Text(
                       group.name,
-                      style: AppTextStyles.title.copyWith(fontSize: 17),
+                      style: AppTextStyles.of(
+                        context,
+                      ).title.copyWith(fontSize: 17),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '${group.members.length} ${group.members.length == 1 ? 'member' : 'members'} · ${role == GroupRole.admin ? 'Admin' : 'Member'}',
-                      style: AppTextStyles.caption,
+                      style: AppTextStyles.of(context).caption,
                     ),
                   ],
                 ),
@@ -325,12 +333,15 @@ class _GroupTile extends StatelessWidget {
               if (leaveMode)
                 IconButton(
                   onPressed: onRemove,
-                  icon: const Icon(Icons.close_rounded, color: AppColors.error),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    color: AppColors.of(context).error,
+                  ),
                 )
               else
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
-                  color: AppColors.textMuted,
+                  color: AppColors.of(context).textMuted,
                 ),
             ],
           ),

@@ -141,7 +141,7 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
                     liveRegion: true,
                     child: Text(
                       _error!,
-                      style: const TextStyle(color: AppColors.error),
+                      style: TextStyle(color: AppColors.of(context).error),
                     ),
                   ),
                 ],
@@ -165,7 +165,9 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
           TextButton(
             key: const Key('delete_account_confirm'),
             onPressed: _deleting ? null : _delete,
-            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.of(context).error,
+            ),
             child: const Text('Delete permanently'),
           ),
         ],

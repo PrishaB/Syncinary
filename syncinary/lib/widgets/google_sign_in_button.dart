@@ -34,12 +34,12 @@ class GoogleSignInButton extends StatelessWidget {
           label: const Text('Continue with Google'),
         ),
         const SizedBox(height: 16),
-        const Row(
+        Row(
           children: [
             Expanded(child: Divider()),
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 12),
-              child: Text('or', style: AppTextStyles.caption),
+              child: Text('or', style: AppTextStyles.of(context).caption),
             ),
             Expanded(child: Divider()),
           ],

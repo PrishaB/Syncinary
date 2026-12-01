@@ -149,7 +149,7 @@ class _flightSearchState extends State<flight_search> {
         maxWidth: 640,
         maxHeight: MediaQuery.sizeOf(context).height * .85,
       ),
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.of(context).surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -164,10 +164,10 @@ class _flightSearchState extends State<flight_search> {
                   children: [
                     Text(
                       'No booking options returned.',
-                      style: AppTextStyles.subtitle,
+                      style: AppTextStyles.of(context).subtitle,
                     ),
                     const SizedBox(height: 16),
-                    GradientButton(
+                    PrimaryButton(
                       onPressed: () => Navigator.pop(sheetContext),
                       label: 'Close',
                       icon: Icons.close_rounded,
@@ -187,7 +187,10 @@ class _flightSearchState extends State<flight_search> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Book this flight', style: AppTextStyles.title),
+                  Text(
+                    'Book this flight',
+                    style: AppTextStyles.of(context).title,
+                  ),
                   const SizedBox(height: 16),
                   ...bookingOptions.map(
                     (raw) => _BookingOptionTile(
@@ -235,24 +238,24 @@ class _flightSearchState extends State<flight_search> {
                   );
                 }
                 if (results.isEmpty) {
-                  return const Padding(
+                  return Padding(
                     padding: EdgeInsets.symmetric(vertical: 64),
                     child: Column(
                       children: [
                         Icon(
                           Icons.flight_outlined,
                           size: 56,
-                          color: AppColors.accentEnd,
+                          color: AppColors.of(context).accentEnd,
                         ),
                         SizedBox(height: 16),
                         Text(
                           'No flights found.',
-                          style: AppTextStyles.subtitle,
+                          style: AppTextStyles.of(context).subtitle,
                         ),
                         SizedBox(height: 8),
                         Text(
                           'Try another route or travel dates.',
-                          style: AppTextStyles.body,
+                          style: AppTextStyles.of(context).body,
                           textAlign: TextAlign.center,
                         ),
                       ],
@@ -349,7 +352,7 @@ class _FlightCard extends StatelessWidget {
     final price = offer['price']?.toString() ?? 'N/A';
 
     return Container(
-      decoration: AppDecorations.glassCard(),
+      decoration: AppDecorations.glassCard(context),
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -360,7 +363,7 @@ class _FlightCard extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  gradient: AppColors.brandGradient,
+                  color: AppColors.of(context).brand,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
@@ -373,7 +376,7 @@ class _FlightCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   airline,
-                  style: AppTextStyles.title.copyWith(fontSize: 16),
+                  style: AppTextStyles.of(context).title.copyWith(fontSize: 16),
                 ),
               ),
               Container(
@@ -382,14 +385,16 @@ class _FlightCard extends StatelessWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.accentStart.withValues(alpha: 0.12),
+                  color: AppColors.of(
+                    context,
+                  ).accentStart.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
                   stopLabel,
-                  style: AppTextStyles.caption.copyWith(
-                    color: AppColors.accentEnd,
-                  ),
+                  style: AppTextStyles.of(
+                    context,
+                  ).caption.copyWith(color: AppColors.of(context).accentEnd),
                 ),
               ),
             ],
@@ -404,10 +409,12 @@ class _FlightCard extends StatelessWidget {
                   children: [
                     Text(
                       departureTime,
-                      style: AppTextStyles.title.copyWith(fontSize: 18),
+                      style: AppTextStyles.of(
+                        context,
+                      ).title.copyWith(fontSize: 18),
                     ),
                     const SizedBox(height: 4),
-                    Text(origin, style: AppTextStyles.subtitle),
+                    Text(origin, style: AppTextStyles.of(context).subtitle),
                   ],
                 ),
               ),
@@ -415,36 +422,36 @@ class _FlightCard extends StatelessWidget {
                 flex: 4,
                 child: Column(
                   children: [
-                    Text(duration, style: AppTextStyles.caption),
+                    Text(duration, style: AppTextStyles.of(context).caption),
                     const SizedBox(height: 8),
                     Row(
                       children: [
                         Icon(
                           Icons.circle,
                           size: 7,
-                          color: AppColors.accentStart,
+                          color: AppColors.of(context).accentStart,
                         ),
                         Expanded(
                           child: Container(
                             height: 1,
-                            color: AppColors.textMuted,
+                            color: AppColors.of(context).textMuted,
                           ),
                         ),
                         Icon(
                           Icons.flight_rounded,
                           size: 18,
-                          color: AppColors.accentEnd,
+                          color: AppColors.of(context).accentEnd,
                         ),
                         Expanded(
                           child: Container(
                             height: 1,
-                            color: AppColors.textMuted,
+                            color: AppColors.of(context).textMuted,
                           ),
                         ),
                         Icon(
                           Icons.circle,
                           size: 7,
-                          color: AppColors.accentStart,
+                          color: AppColors.of(context).accentStart,
                         ),
                       ],
                     ),
@@ -458,30 +465,37 @@ class _FlightCard extends StatelessWidget {
                   children: [
                     Text(
                       arrivalTime,
-                      style: AppTextStyles.title.copyWith(fontSize: 18),
+                      style: AppTextStyles.of(
+                        context,
+                      ).title.copyWith(fontSize: 18),
                     ),
                     const SizedBox(height: 4),
-                    Text(destination, style: AppTextStyles.subtitle),
+                    Text(
+                      destination,
+                      style: AppTextStyles.of(context).subtitle,
+                    ),
                   ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 24),
-          Divider(color: AppColors.textMuted.withValues(alpha: 0.2)),
+          Divider(
+            color: AppColors.of(context).textMuted.withValues(alpha: 0.2),
+          ),
           const SizedBox(height: 12),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 '\$$price',
-                style: AppTextStyles.title.copyWith(
+                style: AppTextStyles.of(context).title.copyWith(
                   fontSize: 22,
-                  color: AppColors.accentEnd,
+                  color: AppColors.of(context).accentEnd,
                 ),
               ),
               const SizedBox(height: 4),
-              Text('Listed price', style: AppTextStyles.caption),
+              Text('Listed price', style: AppTextStyles.of(context).caption),
             ],
           ),
           const SizedBox(height: 16),
@@ -492,8 +506,8 @@ class _FlightCard extends StatelessWidget {
                 icon: const Icon(Icons.add_rounded, size: 18),
                 label: const Text('Add to Itinerary'),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.accentEnd,
-                  side: const BorderSide(color: AppColors.accentEnd),
+                  foregroundColor: AppColors.of(context).accentEnd,
+                  side: BorderSide(color: AppColors.of(context).accentEnd),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 14,
@@ -507,7 +521,7 @@ class _FlightCard extends StatelessWidget {
                 ignoring: isLoading,
                 child: Opacity(
                   opacity: isLoading ? 0.5 : 1,
-                  child: GradientButton(
+                  child: PrimaryButton(
                     onPressed: onSelect,
                     label: buttonLabel,
                     icon: Icons.arrow_forward_rounded,
@@ -571,14 +585,14 @@ class _BookingOptionTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Container(
-        decoration: AppDecorations.glassCard(),
+        decoration: AppDecorations.glassCard(context),
         clipBehavior: Clip.antiAlias,
         child: Material(
           color: Colors.transparent,
           child: ListTile(
-            title: Text(bookWith, style: AppTextStyles.body),
+            title: Text(bookWith, style: AppTextStyles.of(context).body),
             subtitle: price != null
-                ? Text('\$$price', style: AppTextStyles.caption)
+                ? Text('\$$price', style: AppTextStyles.of(context).caption)
                 : null,
             trailing: const Icon(Icons.open_in_new_rounded, size: 18),
             onTap: () async {

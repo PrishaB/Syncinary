@@ -14,7 +14,7 @@ class HotelSearch extends StatelessWidget {
     body: PageBody(
       maxWidth: 880,
       child: initialResults.isEmpty
-          ? const Center(
+          ? Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Column(
@@ -23,14 +23,17 @@ class HotelSearch extends StatelessWidget {
                     Icon(
                       Icons.hotel_outlined,
                       size: 56,
-                      color: AppColors.accentEnd,
+                      color: AppColors.of(context).accentEnd,
                     ),
                     SizedBox(height: 16),
-                    Text('No hotels found.', style: AppTextStyles.subtitle),
+                    Text(
+                      'No hotels found.',
+                      style: AppTextStyles.of(context).subtitle,
+                    ),
                     SizedBox(height: 8),
                     Text(
                       'Try another destination or travel dates.',
-                      style: AppTextStyles.body,
+                      style: AppTextStyles.of(context).body,
                       textAlign: TextAlign.center,
                     ),
                   ],
@@ -49,7 +52,7 @@ class HotelSearch extends StatelessWidget {
                 final price = hotel['rate_per_night']?['lowest'];
                 final hotelClass = hotel['hotel_class'];
                 return Container(
-                  decoration: AppDecorations.glassCard(),
+                  decoration: AppDecorations.glassCard(context),
                   padding: const EdgeInsets.all(20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -61,12 +64,12 @@ class HotelSearch extends StatelessWidget {
                             width: 44,
                             height: 44,
                             decoration: BoxDecoration(
-                              color: AppColors.surfaceLight,
+                              color: AppColors.of(context).surfaceLight,
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.hotel_rounded,
-                              color: AppColors.accentEnd,
+                              color: AppColors.of(context).accentEnd,
                               size: 22,
                             ),
                           ),
@@ -77,20 +80,20 @@ class HotelSearch extends StatelessWidget {
                               children: [
                                 Text(
                                   name,
-                                  style: AppTextStyles.title.copyWith(
-                                    fontSize: 18,
-                                  ),
+                                  style: AppTextStyles.of(
+                                    context,
+                                  ).title.copyWith(fontSize: 18),
                                 ),
                                 const SizedBox(height: 6),
                                 if (rating != null)
                                   Text(
                                     '⭐ $rating${reviews != null ? ' ($reviews reviews)' : ''}',
-                                    style: AppTextStyles.caption,
+                                    style: AppTextStyles.of(context).caption,
                                   ),
                                 if (hotelClass != null)
                                   Text(
                                     '$hotelClass-star hotel',
-                                    style: AppTextStyles.caption,
+                                    style: AppTextStyles.of(context).caption,
                                   ),
                               ],
                             ),
@@ -107,13 +110,13 @@ class HotelSearch extends StatelessWidget {
                           children: [
                             Text(
                               price.toString(),
-                              style: AppTextStyles.title.copyWith(
-                                color: AppColors.accentEnd,
+                              style: AppTextStyles.of(context).title.copyWith(
+                                color: AppColors.of(context).accentEnd,
                               ),
                             ),
-                            const Text(
+                            Text(
                               'per night',
-                              style: AppTextStyles.caption,
+                              style: AppTextStyles.of(context).caption,
                             ),
                           ],
                         ),

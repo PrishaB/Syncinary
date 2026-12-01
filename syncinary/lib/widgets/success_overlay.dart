@@ -20,20 +20,20 @@ Future<void> showSuccessOverlay(BuildContext context, String message) {
         child: SingleChildScrollView(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 36),
-            decoration: AppDecorations.glassCard(radius: 20),
+            decoration: AppDecorations.glassCard(context, radius: 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.check_circle_rounded,
-                  color: AppColors.success,
+                  color: AppColors.of(context).success,
                   size: 40,
                 ),
                 const SizedBox(height: 16),
                 Text(
                   message,
                   textAlign: TextAlign.center,
-                  style: AppTextStyles.title.copyWith(color: Colors.white),
+                  style: AppTextStyles.of(dialogContext).title,
                 ),
               ],
             ),

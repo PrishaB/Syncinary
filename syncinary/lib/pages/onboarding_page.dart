@@ -60,9 +60,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
         body: Container(
           width: double.infinity,
           height: double.infinity,
-          decoration: const BoxDecoration(
-            gradient: AppColors.backgroundGradient,
-          ),
+          decoration: BoxDecoration(color: AppColors.of(context).background),
           child: SafeArea(
             child: Center(
               child: SingleChildScrollView(
@@ -78,26 +76,26 @@ class _OnboardingPageState extends State<OnboardingPage> {
                           key: ValueKey(_currentSlide),
                           width: double.infinity,
                           padding: const EdgeInsets.all(28),
-                          decoration: AppDecorations.glassCard(),
+                          decoration: AppDecorations.glassCard(context),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
                                 _slides[_currentSlide].icon,
                                 size: 80,
-                                color: AppColors.accentEnd,
+                                color: AppColors.of(context).accentEnd,
                               ),
                               const SizedBox(height: 32),
                               Text(
                                 _slides[_currentSlide].title,
                                 textAlign: TextAlign.center,
-                                style: AppTextStyles.headline,
+                                style: AppTextStyles.of(context).headline,
                               ),
                               const SizedBox(height: 16),
                               Text(
                                 _slides[_currentSlide].body,
                                 textAlign: TextAlign.center,
-                                style: AppTextStyles.body,
+                                style: AppTextStyles.of(context).body,
                               ),
                             ],
                           ),
@@ -117,8 +115,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: index == _currentSlide
-                                    ? AppColors.accentEnd
-                                    : AppColors.border,
+                                    ? AppColors.of(context).accentEnd
+                                    : AppColors.of(context).border,
                               ),
                             ),
                           ),

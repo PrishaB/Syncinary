@@ -21,7 +21,9 @@ Future<bool> showItineraryPreview(
   final result = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: Text('$verb ${items.length} ${items.length == 1 ? 'item' : 'items'}?'),
+      title: Text(
+        '$verb ${items.length} ${items.length == 1 ? 'item' : 'items'}?',
+      ),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -30,27 +32,43 @@ Future<bool> showItineraryPreview(
             mainAxisSize: MainAxisSize.min,
             children: [
               for (final day in byDay.values) ...[
-                Text(formatDay(day.first.date),
-                    style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600)),
+                Text(
+                  formatDay(day.first.date),
+                  style: AppTextStyles.of(
+                    context,
+                  ).body.copyWith(fontWeight: FontWeight.w600),
+                ),
                 for (final item in day)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
-                    child: Text('• ${item.title}', style: AppTextStyles.caption),
+                    child: Text(
+                      '• ${item.title}',
+                      style: AppTextStyles.of(context).caption,
+                    ),
                   ),
                 const SizedBox(height: 12),
               ],
               if (skipped > 0)
-                Text('$skipped already in the itinerary will be skipped.',
-                    style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
+                Text(
+                  '$skipped already in the itinerary will be skipped.',
+                  style: AppTextStyles.of(
+                    context,
+                  ).caption.copyWith(color: AppColors.of(context).textMuted),
+                ),
             ],
           ),
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Cancel'),
+        ),
         FilledButton(
           onPressed: () => Navigator.pop(dialogContext, true),
-          child: Text('$verb ${items.length} ${items.length == 1 ? 'item' : 'items'}'),
+          child: Text(
+            '$verb ${items.length} ${items.length == 1 ? 'item' : 'items'}',
+          ),
         ),
       ],
     ),

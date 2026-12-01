@@ -60,17 +60,18 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
         child: SingleChildScrollView(
           child: Container(
             padding: const EdgeInsets.all(24),
-            decoration: AppDecorations.glassCard(),
+            decoration: AppDecorations.glassCard(context),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Rename Group', style: AppTextStyles.title),
+                Text('Rename Group', style: AppTextStyles.of(context).title),
                 const SizedBox(height: 18),
                 TextField(
                   controller: controller,
                   autofocus: true,
-                  style: AppTextStyles.body,
+                  style: AppTextStyles.of(context).body,
                   decoration: AppDecorations.inputDecoration(
+                    context,
                     label: 'Group name',
                   ),
                 ),
@@ -82,15 +83,15 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
                         onPressed: () => Navigator.of(dialogContext).pop(),
                         child: Text(
                           'Cancel',
-                          style: AppTextStyles.button.copyWith(
-                            color: AppColors.textSecondary,
+                          style: AppTextStyles.of(context).button.copyWith(
+                            color: AppColors.of(context).textSecondary,
                           ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: GradientButton(
+                      child: PrimaryButton(
                         onPressed: () => Navigator.of(
                           dialogContext,
                         ).pop(controller.text.trim()),
@@ -195,7 +196,10 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
         title: 'Trip Overview',
         actions: [
           IconButton(
-            icon: const Icon(Icons.logout_rounded, color: AppColors.textMuted),
+            icon: Icon(
+              Icons.logout_rounded,
+              color: AppColors.of(context).textMuted,
+            ),
             tooltip: 'Log out',
             onPressed: () async {
               await _service.auth.signOut();
@@ -239,8 +243,8 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
                   Container(
                     width: 72,
                     height: 72,
-                    decoration: const BoxDecoration(
-                      gradient: AppColors.brandGradient,
+                    decoration: BoxDecoration(
+                      color: AppColors.of(context).brand,
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
@@ -259,15 +263,15 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
                         Flexible(
                           child: Text(
                             group.name,
-                            style: AppTextStyles.headline,
+                            style: AppTextStyles.of(context).headline,
                             textAlign: TextAlign.center,
                           ),
                         ),
                         if (isAdmin) ...[
                           const SizedBox(width: 8),
-                          const Icon(
+                          Icon(
                             Icons.edit_outlined,
-                            color: AppColors.textMuted,
+                            color: AppColors.of(context).textMuted,
                             size: 20,
                           ),
                         ],
@@ -277,7 +281,7 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
                   const SizedBox(height: 6),
                   Text(
                     'Group User Status: ${isAdmin ? 'Admin' : 'User'}',
-                    style: AppTextStyles.subtitle,
+                    style: AppTextStyles.of(context).subtitle,
                   ),
                   const SizedBox(height: 28),
 
@@ -322,7 +326,7 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       'Current Group Members',
-                      style: AppTextStyles.title,
+                      style: AppTextStyles.of(context).title,
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -335,7 +339,7 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
                           horizontal: 18,
                           vertical: 14,
                         ),
-                        decoration: AppDecorations.glassCard(),
+                        decoration: AppDecorations.glassCard(context),
                         child: Row(
                           children: [
                             Expanded(
@@ -343,12 +347,12 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
                                 isSelf
                                     ? '${member.username} (you)'
                                     : member.username,
-                                style: AppTextStyles.body,
+                                style: AppTextStyles.of(context).body,
                               ),
                             ),
                             Text(
                               member.role == GroupRole.admin ? 'Admin' : 'User',
-                              style: AppTextStyles.caption,
+                              style: AppTextStyles.of(context).caption,
                             ),
                             if (isAdmin && !isSelf) ...[
                               const SizedBox(width: 10),
@@ -366,9 +370,10 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
                                 ),
                                 child: Text(
                                   'Remove',
-                                  style: AppTextStyles.caption.copyWith(
-                                    color: AppColors.error,
-                                  ),
+                                  style: AppTextStyles.of(context).caption
+                                      .copyWith(
+                                        color: AppColors.of(context).error,
+                                      ),
                                 ),
                               ),
                             ],
@@ -389,9 +394,9 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
                           onPressed: _busy ? null : () => _deleteGroup(group),
                           child: Text(
                             'Delete Trip?',
-                            style: AppTextStyles.body.copyWith(
-                              color: AppColors.error,
-                            ),
+                            style: AppTextStyles.of(
+                              context,
+                            ).body.copyWith(color: AppColors.of(context).error),
                           ),
                         ),
                         TextButton(
@@ -404,8 +409,8 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
                                 ),
                           child: Text(
                             'Transfer Admin Status',
-                            style: AppTextStyles.body.copyWith(
-                              color: AppColors.accentEnd,
+                            style: AppTextStyles.of(context).body.copyWith(
+                              color: AppColors.of(context).accentEnd,
                             ),
                           ),
                         ),

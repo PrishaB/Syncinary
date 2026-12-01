@@ -191,7 +191,7 @@ class _SignUpPageState extends State<SignUpPage>
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(gradient: AppColors.backgroundGradient),
+        decoration: BoxDecoration(color: AppColors.of(context).background),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -223,20 +223,13 @@ class _SignUpPageState extends State<SignUpPage>
   Widget _buildBranding() {
     return Column(
       children: [
-        // Animated icon orb
+        // Solid brand badge
         Container(
           width: 80,
           height: 80,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: AppColors.brandGradient,
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.accentStart.withValues(alpha: 0.12),
-                blurRadius: 32,
-                spreadRadius: 0,
-              ),
-            ],
+            color: AppColors.of(context).brand,
           ),
           child: const Icon(
             Icons.flight_takeoff_rounded,
@@ -247,20 +240,20 @@ class _SignUpPageState extends State<SignUpPage>
         const SizedBox(height: 24),
 
         // App name
-        const Text(
+        Text(
           'Syncinary',
           style: TextStyle(
             fontSize: 36,
             fontWeight: FontWeight.w800,
-            color: AppColors.textPrimary,
+            color: AppColors.of(context).textPrimary,
             letterSpacing: -1,
           ),
         ),
         const SizedBox(height: 8),
         Text(
           'Plan your journey, together.',
-          style: AppTextStyles.subtitle.copyWith(
-            color: AppColors.textMuted,
+          style: AppTextStyles.of(context).subtitle.copyWith(
+            color: AppColors.of(context).textMuted,
             fontSize: 14,
           ),
         ),
@@ -272,7 +265,7 @@ class _SignUpPageState extends State<SignUpPage>
     return Container(
       width: double.infinity,
       constraints: const BoxConstraints(maxWidth: 440),
-      decoration: AppDecorations.glassCard(radius: 20),
+      decoration: AppDecorations.glassCard(context, radius: 20),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
         child: Form(
@@ -281,15 +274,15 @@ class _SignUpPageState extends State<SignUpPage>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Title
-              const Text(
+              Text(
                 'Welcome!',
-                style: AppTextStyles.title,
+                style: AppTextStyles.of(context).title,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 4),
               Text(
                 'Sign up to continue',
-                style: AppTextStyles.caption.copyWith(fontSize: 13),
+                style: AppTextStyles.of(context).caption.copyWith(fontSize: 13),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 28),
@@ -310,8 +303,9 @@ class _SignUpPageState extends State<SignUpPage>
                 controller: _nameController,
                 keyboardType: TextInputType.text,
                 textInputAction: TextInputAction.next,
-                style: AppTextStyles.body,
+                style: AppTextStyles.of(context).body,
                 decoration: AppDecorations.inputDecoration(
+                  context,
                   label: 'Full Name',
                   prefixIcon: Icons.person_outline_rounded,
                 ),
@@ -329,8 +323,9 @@ class _SignUpPageState extends State<SignUpPage>
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
-                style: AppTextStyles.body,
+                style: AppTextStyles.of(context).body,
                 decoration: AppDecorations.inputDecoration(
+                  context,
                   label: 'Email',
                   prefixIcon: Icons.email_outlined,
                 ),
@@ -353,9 +348,10 @@ class _SignUpPageState extends State<SignUpPage>
                 controller: _passwordController,
                 obscureText: _obscurePassword,
                 textInputAction: TextInputAction.done,
-                style: AppTextStyles.body,
+                style: AppTextStyles.of(context).body,
                 decoration:
                     AppDecorations.inputDecoration(
+                      context,
                       label: 'Password',
                       prefixIcon: Icons.lock_outline_rounded,
                     ).copyWith(
@@ -367,7 +363,7 @@ class _SignUpPageState extends State<SignUpPage>
                           _obscurePassword
                               ? Icons.visibility_off_rounded
                               : Icons.visibility_rounded,
-                          color: AppColors.textMuted,
+                          color: AppColors.of(context).textMuted,
                           size: 20,
                         ),
                         onPressed: () => setState(
@@ -398,7 +394,7 @@ class _SignUpPageState extends State<SignUpPage>
               const SizedBox(height: 28),
 
               // ── Sign Up button ─────────────────
-              GradientButton(
+              PrimaryButton(
                 onPressed: _isLoading ? null : _signUp,
                 label: 'Sign Up',
                 isLoading: _isLoading,
@@ -417,7 +413,7 @@ class _SignUpPageState extends State<SignUpPage>
                         ),
                       ),
                 style: TextButton.styleFrom(
-                  foregroundColor: AppColors.accentEnd,
+                  foregroundColor: AppColors.of(context).accentEnd,
                 ),
                 child: const Text(
                   'Already have an account? Sign In',
@@ -435,19 +431,25 @@ class _SignUpPageState extends State<SignUpPage>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.error.withValues(alpha: 0.12),
+        color: AppColors.of(context).error.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+        border: Border.all(
+          color: AppColors.of(context).error.withValues(alpha: 0.3),
+        ),
       ),
       child: Row(
         children: [
-          Icon(Icons.error_outline_rounded, color: AppColors.error, size: 20),
+          Icon(
+            Icons.error_outline_rounded,
+            color: AppColors.of(context).error,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               _errorMessage!,
-              style: AppTextStyles.caption.copyWith(
-                color: AppColors.error,
+              style: AppTextStyles.of(context).caption.copyWith(
+                color: AppColors.of(context).error,
                 fontSize: 13,
               ),
             ),

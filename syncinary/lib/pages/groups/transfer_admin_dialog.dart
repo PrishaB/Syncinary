@@ -93,14 +93,14 @@ class _TransferAdminDialogState extends State<_TransferAdminDialog> {
       child: SingleChildScrollView(
         child: Container(
           padding: const EdgeInsets.all(24),
-          decoration: AppDecorations.glassCard(radius: 20),
+          decoration: AppDecorations.glassCard(context, radius: 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
                 'Transfer Admin Status to...',
                 textAlign: TextAlign.center,
-                style: AppTextStyles.title.copyWith(color: Colors.white),
+                style: AppTextStyles.of(context).title,
               ),
               const SizedBox(height: 18),
               if (others.isEmpty)
@@ -108,9 +108,9 @@ class _TransferAdminDialogState extends State<_TransferAdminDialog> {
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
                     'No other members to transfer to.',
-                    style: AppTextStyles.body.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
+                    style: AppTextStyles.of(
+                      context,
+                    ).body.copyWith(color: AppColors.of(context).textSecondary),
                   ),
                 )
               else
@@ -120,8 +120,10 @@ class _TransferAdminDialogState extends State<_TransferAdminDialog> {
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Material(
                       color: isSelected
-                          ? AppColors.accentStart.withValues(alpha: 0.18)
-                          : AppColors.surfaceLight,
+                          ? AppColors.of(
+                              context,
+                            ).accentStart.withValues(alpha: 0.18)
+                          : AppColors.of(context).surfaceLight,
                       borderRadius: BorderRadius.circular(12),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(12),
@@ -135,13 +137,15 @@ class _TransferAdminDialogState extends State<_TransferAdminDialog> {
                             children: [
                               CircleAvatar(
                                 radius: 16,
-                                backgroundColor: AppColors.surfaceLight,
+                                backgroundColor: AppColors.of(
+                                  context,
+                                ).surfaceLight,
                                 child: Text(
                                   member.username.isNotEmpty
                                       ? member.username[0].toUpperCase()
                                       : '?',
-                                  style: const TextStyle(
-                                    color: Colors.white,
+                                  style: TextStyle(
+                                    color: AppColors.of(context).textPrimary,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -150,15 +154,13 @@ class _TransferAdminDialogState extends State<_TransferAdminDialog> {
                               Expanded(
                                 child: Text(
                                   member.username,
-                                  style: AppTextStyles.body.copyWith(
-                                    color: Colors.white,
-                                  ),
+                                  style: AppTextStyles.of(context).body,
                                 ),
                               ),
                               if (isSelected)
-                                const Icon(
+                                Icon(
                                   Icons.check_circle_rounded,
-                                  color: Colors.white,
+                                  color: AppColors.of(context).textPrimary,
                                 ),
                             ],
                           ),
@@ -172,7 +174,9 @@ class _TransferAdminDialogState extends State<_TransferAdminDialog> {
                 Text(
                   _error!,
                   textAlign: TextAlign.center,
-                  style: AppTextStyles.caption.copyWith(color: AppColors.error),
+                  style: AppTextStyles.of(
+                    context,
+                  ).caption.copyWith(color: AppColors.of(context).error),
                 ),
               ],
               const SizedBox(height: 14),
@@ -181,8 +185,8 @@ class _TransferAdminDialogState extends State<_TransferAdminDialog> {
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 14),
-                    backgroundColor: AppColors.accentStart,
-                    foregroundColor: AppColors.background,
+                    backgroundColor: AppColors.of(context).accentStart,
+                    foregroundColor: Theme.of(context).colorScheme.onPrimary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -199,9 +203,9 @@ class _TransferAdminDialogState extends State<_TransferAdminDialog> {
                 onPressed: () => Navigator.of(context).pop(false),
                 child: Text(
                   'Cancel',
-                  style: AppTextStyles.button.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
+                  style: AppTextStyles.of(
+                    context,
+                  ).button.copyWith(color: AppColors.of(context).textSecondary),
                 ),
               ),
             ],

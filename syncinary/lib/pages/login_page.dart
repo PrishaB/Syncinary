@@ -231,11 +231,11 @@ class _LoginPageState extends State<LoginPage>
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text(
+          content: Text(
             'Password reset link sent! Check your email.',
-            style: TextStyle(color: AppColors.background),
+            style: TextStyle(color: AppColors.of(context).background),
           ),
-          backgroundColor: AppColors.success,
+          backgroundColor: AppColors.of(context).success,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
@@ -296,7 +296,7 @@ class _LoginPageState extends State<LoginPage>
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(gradient: AppColors.backgroundGradient),
+        decoration: BoxDecoration(color: AppColors.of(context).background),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -321,8 +321,8 @@ class _LoginPageState extends State<LoginPage>
                       if (_appVersion.isNotEmpty)
                         Text(
                           'Version $_appVersion',
-                          style: AppTextStyles.caption.copyWith(
-                            color: AppColors.textMuted,
+                          style: AppTextStyles.of(context).caption.copyWith(
+                            color: AppColors.of(context).textMuted,
                             fontSize: 11,
                           ),
                         ),
@@ -340,20 +340,13 @@ class _LoginPageState extends State<LoginPage>
   Widget _buildBranding() {
     return Column(
       children: [
-        // Animated icon orb
+        // Solid brand badge
         Container(
           width: 80,
           height: 80,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: AppColors.brandGradient,
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.accentStart.withValues(alpha: 0.12),
-                blurRadius: 32,
-                spreadRadius: 0,
-              ),
-            ],
+            color: AppColors.of(context).brand,
           ),
           child: const Icon(
             Icons.flight_takeoff_rounded,
@@ -364,20 +357,20 @@ class _LoginPageState extends State<LoginPage>
         const SizedBox(height: 24),
 
         // App name
-        const Text(
+        Text(
           'Syncinary',
           style: TextStyle(
             fontSize: 36,
             fontWeight: FontWeight.w800,
-            color: AppColors.textPrimary,
+            color: AppColors.of(context).textPrimary,
             letterSpacing: -1,
           ),
         ),
         const SizedBox(height: 8),
         Text(
           'Plan your journey, together.',
-          style: AppTextStyles.subtitle.copyWith(
-            color: AppColors.textMuted,
+          style: AppTextStyles.of(context).subtitle.copyWith(
+            color: AppColors.of(context).textMuted,
             fontSize: 14,
           ),
         ),
@@ -389,7 +382,7 @@ class _LoginPageState extends State<LoginPage>
     return Container(
       width: double.infinity,
       constraints: const BoxConstraints(maxWidth: 440),
-      decoration: AppDecorations.glassCard(radius: 20),
+      decoration: AppDecorations.glassCard(context, radius: 20),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
         child: Form(
@@ -398,15 +391,15 @@ class _LoginPageState extends State<LoginPage>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Title
-              const Text(
+              Text(
                 'Welcome back',
-                style: AppTextStyles.title,
+                style: AppTextStyles.of(context).title,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 4),
               Text(
                 'Sign in to continue',
-                style: AppTextStyles.caption.copyWith(fontSize: 13),
+                style: AppTextStyles.of(context).caption.copyWith(fontSize: 13),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 28),
@@ -427,8 +420,9 @@ class _LoginPageState extends State<LoginPage>
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
-                style: AppTextStyles.body,
+                style: AppTextStyles.of(context).body,
                 decoration: AppDecorations.inputDecoration(
+                  context,
                   label: 'Email',
                   prefixIcon: Icons.email_outlined,
                 ),
@@ -451,9 +445,10 @@ class _LoginPageState extends State<LoginPage>
                 controller: _passwordController,
                 obscureText: _obscurePassword,
                 textInputAction: TextInputAction.done,
-                style: AppTextStyles.body,
+                style: AppTextStyles.of(context).body,
                 decoration:
                     AppDecorations.inputDecoration(
+                      context,
                       label: 'Password',
                       prefixIcon: Icons.lock_outline_rounded,
                     ).copyWith(
@@ -462,7 +457,7 @@ class _LoginPageState extends State<LoginPage>
                           _obscurePassword
                               ? Icons.visibility_off_rounded
                               : Icons.visibility_rounded,
-                          color: AppColors.textMuted,
+                          color: AppColors.of(context).textMuted,
                           size: 20,
                         ),
                         onPressed: () => setState(
@@ -498,8 +493,8 @@ class _LoginPageState extends State<LoginPage>
                   ),
                   child: Text(
                     'Forgot Password?',
-                    style: AppTextStyles.caption.copyWith(
-                      color: AppColors.accentEnd,
+                    style: AppTextStyles.of(context).caption.copyWith(
+                      color: AppColors.of(context).accentEnd,
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
                     ),
@@ -509,7 +504,7 @@ class _LoginPageState extends State<LoginPage>
               const SizedBox(height: 20),
 
               // ── Sign In button ─────────────────
-              GradientButton(
+              PrimaryButton(
                 onPressed: _isLoading ? null : _signIn,
                 label: 'Sign In',
                 isLoading: _isLoading,
@@ -532,19 +527,25 @@ class _LoginPageState extends State<LoginPage>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.error.withValues(alpha: 0.12),
+        color: AppColors.of(context).error.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+        border: Border.all(
+          color: AppColors.of(context).error.withValues(alpha: 0.3),
+        ),
       ),
       child: Row(
         children: [
-          Icon(Icons.error_outline_rounded, color: AppColors.error, size: 20),
+          Icon(
+            Icons.error_outline_rounded,
+            color: AppColors.of(context).error,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               _errorMessage!,
-              style: AppTextStyles.caption.copyWith(
-                color: AppColors.error,
+              style: AppTextStyles.of(context).caption.copyWith(
+                color: AppColors.of(context).error,
                 fontSize: 13,
               ),
             ),

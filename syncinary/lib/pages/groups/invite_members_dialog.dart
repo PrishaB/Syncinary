@@ -97,28 +97,27 @@ class _InviteMembersDialogState extends State<_InviteMembersDialog> {
       child: SingleChildScrollView(
         child: Container(
           padding: const EdgeInsets.all(24),
-          decoration: AppDecorations.glassCard(radius: 20),
+          decoration: AppDecorations.glassCard(context, radius: 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'Invite Members',
-                style: AppTextStyles.title.copyWith(color: Colors.white),
-              ),
+              Text('Invite Members', style: AppTextStyles.of(context).title),
               const SizedBox(height: 18),
               TextField(
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
-                style: AppTextStyles.body.copyWith(color: Colors.white),
+                style: AppTextStyles.of(context).body,
                 decoration: InputDecoration(
                   hintText: 'Add User by Email',
-                  hintStyle: const TextStyle(color: AppColors.textSecondary),
-                  prefixIcon: const Icon(
+                  hintStyle: TextStyle(
+                    color: AppColors.of(context).textSecondary,
+                  ),
+                  prefixIcon: Icon(
                     Icons.search,
-                    color: AppColors.textSecondary,
+                    color: AppColors.of(context).textSecondary,
                   ),
                   filled: true,
-                  fillColor: AppColors.surfaceLight,
+                  fillColor: AppColors.of(context).surfaceLight,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 18,
                     vertical: 14,
@@ -135,9 +134,9 @@ class _InviteMembersDialogState extends State<_InviteMembersDialog> {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     _error!,
-                    style: AppTextStyles.caption.copyWith(
-                      color: AppColors.error,
-                    ),
+                    style: AppTextStyles.of(
+                      context,
+                    ).caption.copyWith(color: AppColors.of(context).error),
                   ),
                 ),
               ],
@@ -149,7 +148,7 @@ class _InviteMembersDialogState extends State<_InviteMembersDialog> {
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceLight,
+                    color: AppColors.of(context).surfaceLight,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -158,7 +157,7 @@ class _InviteMembersDialogState extends State<_InviteMembersDialog> {
                         child: Text(
                           'Share this code: $code',
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.caption,
+                          style: AppTextStyles.of(context).caption,
                         ),
                       ),
                       IconButton(
@@ -170,11 +169,11 @@ class _InviteMembersDialogState extends State<_InviteMembersDialog> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Align(
+                Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
                     'Friends enter the code under Join Group.',
-                    style: AppTextStyles.caption,
+                    style: AppTextStyles.of(context).caption,
                   ),
                 ),
               ],
@@ -184,7 +183,7 @@ class _InviteMembersDialogState extends State<_InviteMembersDialog> {
                   initialValue: _inviteRole,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Member role'),
-                  dropdownColor: AppColors.surface,
+                  dropdownColor: AppColors.of(context).surface,
                   items: const [
                     DropdownMenuItem(
                       value: GroupRole.user,
@@ -210,8 +209,8 @@ class _InviteMembersDialogState extends State<_InviteMembersDialog> {
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 14),
-                    backgroundColor: AppColors.accentStart,
-                    foregroundColor: AppColors.background,
+                    backgroundColor: AppColors.of(context).accentStart,
+                    foregroundColor: Theme.of(context).colorScheme.onPrimary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -226,9 +225,9 @@ class _InviteMembersDialogState extends State<_InviteMembersDialog> {
                 onPressed: () => Navigator.of(context).pop(),
                 child: Text(
                   'Cancel',
-                  style: AppTextStyles.button.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
+                  style: AppTextStyles.of(
+                    context,
+                  ).button.copyWith(color: AppColors.of(context).textSecondary),
                 ),
               ),
             ],

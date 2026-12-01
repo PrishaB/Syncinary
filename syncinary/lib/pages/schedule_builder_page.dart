@@ -539,15 +539,15 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
                         ),
                       ),
                     ),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.map_outlined,
-                      color: AppColors.accentEnd,
+                      color: AppColors.of(context).accentEnd,
                     ),
                     label: Text(
                       'Map View',
-                      style: AppTextStyles.body.copyWith(
-                        color: AppColors.accentEnd,
-                      ),
+                      style: AppTextStyles.of(
+                        context,
+                      ).body.copyWith(color: AppColors.of(context).accentEnd),
                     ),
                   ),
                 );
@@ -677,16 +677,20 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: AppDecorations.glassCard(),
+      decoration: AppDecorations.glassCard(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title, style: AppTextStyles.title, textAlign: TextAlign.center),
+          Text(
+            title,
+            style: AppTextStyles.of(context).title,
+            textAlign: TextAlign.center,
+          ),
           if (subtitle != null) ...[
             const SizedBox(height: 4),
             Text(
               subtitle!,
-              style: AppTextStyles.caption,
+              style: AppTextStyles.of(context).caption,
               textAlign: TextAlign.center,
             ),
           ],
@@ -699,10 +703,10 @@ class _Panel extends StatelessWidget {
 }
 
 /// A rounded inner card, used for day-plan entries and add buttons.
-BoxDecoration _innerCard() => BoxDecoration(
-  color: AppColors.surfaceLight,
+BoxDecoration _innerCard(BuildContext context) => BoxDecoration(
+  color: AppColors.of(context).surfaceLight,
   borderRadius: BorderRadius.circular(14),
-  border: Border.all(color: AppColors.border),
+  border: Border.all(color: AppColors.of(context).border),
 );
 
 /// Sends the group's planned flights, hotels and activities as the request's
@@ -820,7 +824,9 @@ class _DayPlanPanel extends StatelessWidget {
         children: [
           Text(
             'Nothing planned yet. Add a flight, hotel, or activity to start the schedule.',
-            style: AppTextStyles.body.copyWith(color: AppColors.textSecondary),
+            style: AppTextStyles.of(
+              context,
+            ).body.copyWith(color: AppColors.of(context).textSecondary),
             textAlign: TextAlign.center,
           ),
         ],
@@ -837,29 +843,29 @@ class _DayPlanPanel extends StatelessWidget {
             Expanded(
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: _innerCard(),
+                decoration: _innerCard(context),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     key: const ValueKey('day-plan-dropdown'),
                     value: day.key,
                     isExpanded: true,
-                    dropdownColor: AppColors.surface,
+                    dropdownColor: AppColors.of(context).surface,
                     borderRadius: BorderRadius.circular(14),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.expand_more_rounded,
-                      color: AppColors.accentEnd,
+                      color: AppColors.of(context).accentEnd,
                     ),
-                    style: AppTextStyles.body,
+                    style: AppTextStyles.of(context).body,
                     items: [
                       for (final d in days)
                         DropdownMenuItem(
                           value: d.key,
                           child: Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.calendar_today_rounded,
                                 size: 16,
-                                color: AppColors.accentEnd,
+                                color: AppColors.of(context).accentEnd,
                               ),
                               const SizedBox(width: 10),
                               Expanded(
@@ -884,9 +890,9 @@ class _DayPlanPanel extends StatelessWidget {
             if (onDeleteDay case final onDeleteDay?)
               IconButton(
                 tooltip: 'Remove day',
-                icon: const Icon(
+                icon: Icon(
                   Icons.delete_outline_rounded,
-                  color: AppColors.textMuted,
+                  color: AppColors.of(context).textMuted,
                   size: 20,
                 ),
                 onPressed: () => onDeleteDay(day),
@@ -895,27 +901,31 @@ class _DayPlanPanel extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         for (final type in ScheduleItemType.values) ...[
-          _sectionHeader(type),
+          _sectionHeader(context, type),
           const SizedBox(height: 8),
-          ..._sectionBody(type, dayItems.where((i) => i.type == type).toList()),
+          ..._sectionBody(
+            context,
+            type,
+            dayItems.where((i) => i.type == type).toList(),
+          ),
           const SizedBox(height: 16),
         ],
       ],
     );
   }
 
-  Widget _sectionHeader(ScheduleItemType type) {
+  Widget _sectionHeader(BuildContext context, ScheduleItemType type) {
     final info = _typeInfo(type);
     return Row(
       children: [
-        Icon(info.icon, size: 18, color: AppColors.accentEnd),
+        Icon(info.icon, size: 18, color: AppColors.of(context).accentEnd),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             info.heading,
-            style: AppTextStyles.subtitle.copyWith(
-              color: AppColors.textPrimary,
-            ),
+            style: AppTextStyles.of(
+              context,
+            ).subtitle.copyWith(color: AppColors.of(context).textPrimary),
           ),
         ),
       ],
@@ -923,6 +933,7 @@ class _DayPlanPanel extends StatelessWidget {
   }
 
   List<Widget> _sectionBody(
+    BuildContext context,
     ScheduleItemType type,
     List<ScheduleItem> sectionItems,
   ) {
@@ -930,8 +941,11 @@ class _DayPlanPanel extends StatelessWidget {
       return [
         Container(
           padding: const EdgeInsets.all(14),
-          decoration: _innerCard(),
-          child: Text(_typeInfo(type).emptyText, style: AppTextStyles.caption),
+          decoration: _innerCard(context),
+          child: Text(
+            _typeInfo(type).emptyText,
+            style: AppTextStyles.of(context).caption,
+          ),
         ),
       ];
     }
@@ -979,10 +993,10 @@ class _SuggestionsPanel extends StatelessWidget {
         if (sorted.isEmpty)
           Container(
             padding: const EdgeInsets.all(14),
-            decoration: _innerCard(),
-            child: const Text(
+            decoration: _innerCard(context),
+            child: Text(
               'No suggestions pending.',
-              style: AppTextStyles.caption,
+              style: AppTextStyles.of(context).caption,
             ),
           ),
         for (final item in sorted)
@@ -1047,27 +1061,27 @@ class _ItemText extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(item.title, style: AppTextStyles.body),
+        Text(item.title, style: AppTextStyles.of(context).body),
         if (item.details.isNotEmpty) ...[
           const SizedBox(height: 2),
-          Text(item.details, style: AppTextStyles.caption),
+          Text(item.details, style: AppTextStyles.of(context).caption),
         ],
         if (attribution != null) ...[
           const SizedBox(height: 4),
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.person_outline_rounded,
                 size: 14,
-                color: AppColors.textMuted,
+                color: AppColors.of(context).textMuted,
               ),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
                   attribution!,
-                  style: AppTextStyles.caption.copyWith(
-                    color: AppColors.textMuted,
-                  ),
+                  style: AppTextStyles.of(
+                    context,
+                  ).caption.copyWith(color: AppColors.of(context).textMuted),
                 ),
               ),
             ],
@@ -1103,10 +1117,14 @@ class _ScheduleItemCard extends StatelessWidget {
         onEdit == null && onDelete == null ? 14 : 4,
         10,
       ),
-      decoration: _innerCard(),
+      decoration: _innerCard(context),
       child: Row(
         children: [
-          Icon(_typeInfo(item.type).icon, color: AppColors.accentEnd, size: 20),
+          Icon(
+            _typeInfo(item.type).icon,
+            color: AppColors.of(context).accentEnd,
+            size: 20,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: _ItemText(item: item, attribution: attribution),
@@ -1114,9 +1132,9 @@ class _ScheduleItemCard extends StatelessWidget {
           if (onEdit != null)
             IconButton(
               tooltip: 'Edit',
-              icon: const Icon(
+              icon: Icon(
                 Icons.edit_outlined,
-                color: AppColors.textMuted,
+                color: AppColors.of(context).textMuted,
                 size: 18,
               ),
               onPressed: onEdit,
@@ -1124,9 +1142,9 @@ class _ScheduleItemCard extends StatelessWidget {
           if (onDelete != null)
             IconButton(
               tooltip: 'Remove',
-              icon: const Icon(
+              icon: Icon(
                 Icons.close_rounded,
-                color: AppColors.textMuted,
+                color: AppColors.of(context).textMuted,
                 size: 18,
               ),
               onPressed: onDelete,
@@ -1162,10 +1180,14 @@ class _SuggestionCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: EdgeInsets.fromLTRB(14, 10, hasActions ? 4 : 14, 10),
-      decoration: _innerCard(),
+      decoration: _innerCard(context),
       child: Row(
         children: [
-          Icon(_typeInfo(item.type).icon, color: AppColors.accentEnd, size: 20),
+          Icon(
+            _typeInfo(item.type).icon,
+            color: AppColors.of(context).accentEnd,
+            size: 20,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1174,9 +1196,9 @@ class _SuggestionCard extends StatelessWidget {
                 if (date != null) ...[
                   Text(
                     formatScheduleDay(date),
-                    style: AppTextStyles.caption.copyWith(
-                      color: AppColors.accentEnd,
-                    ),
+                    style: AppTextStyles.of(
+                      context,
+                    ).caption.copyWith(color: AppColors.of(context).accentEnd),
                   ),
                   const SizedBox(height: 2),
                 ],
@@ -1187,9 +1209,9 @@ class _SuggestionCard extends StatelessWidget {
           if (onApprove != null)
             IconButton(
               tooltip: 'Approve',
-              icon: const Icon(
+              icon: Icon(
                 Icons.check_rounded,
-                color: AppColors.accentEnd,
+                color: AppColors.of(context).accentEnd,
                 size: 20,
               ),
               onPressed: onApprove,
@@ -1197,9 +1219,9 @@ class _SuggestionCard extends StatelessWidget {
           if (onReject != null)
             IconButton(
               tooltip: 'Reject',
-              icon: const Icon(
+              icon: Icon(
                 Icons.close_rounded,
-                color: AppColors.textMuted,
+                color: AppColors.of(context).textMuted,
                 size: 18,
               ),
               onPressed: onReject,
@@ -1207,9 +1229,9 @@ class _SuggestionCard extends StatelessWidget {
           if (onWithdraw != null)
             IconButton(
               tooltip: 'Withdraw',
-              icon: const Icon(
+              icon: Icon(
                 Icons.undo_rounded,
-                color: AppColors.textMuted,
+                color: AppColors.of(context).textMuted,
                 size: 18,
               ),
               onPressed: onWithdraw,
@@ -1242,13 +1264,15 @@ class _AddTile extends StatelessWidget {
           onTap: onTap,
           child: Ink(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: _innerCard(),
+            decoration: _innerCard(context),
             child: Row(
               children: [
-                Icon(icon, color: AppColors.accentEnd, size: 20),
+                Icon(icon, color: AppColors.of(context).accentEnd, size: 20),
                 const SizedBox(width: 12),
-                Expanded(child: Text(label, style: AppTextStyles.body)),
-                const Icon(Icons.add_rounded, color: AppColors.accentEnd),
+                Expanded(
+                  child: Text(label, style: AppTextStyles.of(context).body),
+                ),
+                Icon(Icons.add_rounded, color: AppColors.of(context).accentEnd),
               ],
             ),
           ),
@@ -1264,11 +1288,16 @@ class _AddTile extends StatelessWidget {
 
 // Keep label metrics and paint style fixed while focus changes to avoid the
 // animated label repaint path implicated in the reported TextPainter assertion.
-InputDecoration _itemInputDecoration(String label, {IconData? icon}) {
-  final labelStyle = AppTextStyles.caption.copyWith(
-    color: AppColors.textSecondary,
-  );
+InputDecoration _itemInputDecoration(
+  BuildContext context,
+  String label, {
+  IconData? icon,
+}) {
+  final labelStyle = AppTextStyles.of(
+    context,
+  ).caption.copyWith(color: AppColors.of(context).textSecondary);
   return AppDecorations.inputDecoration(
+    context,
     label: label,
     prefixIcon: icon,
   ).copyWith(
@@ -1323,7 +1352,7 @@ _showItemDialog(
       child: StatefulBuilder(
         builder: (context, setDialogState) => Container(
           padding: const EdgeInsets.all(24),
-          decoration: AppDecorations.glassCard(),
+          decoration: AppDecorations.glassCard(context),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1334,7 +1363,7 @@ _showItemDialog(
                       : suggest
                       ? 'Suggest'
                       : 'Add'} ${_capitalized(info.noun)}',
-                  style: AppTextStyles.title,
+                  style: AppTextStyles.of(context).title,
                 ),
                 const SizedBox(height: 18),
                 Material(
@@ -1357,24 +1386,24 @@ _showItemDialog(
                         horizontal: 16,
                         vertical: 14,
                       ),
-                      decoration: _innerCard(),
+                      decoration: _innerCard(context),
                       child: Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.calendar_today_rounded,
-                            color: AppColors.accentEnd,
+                            color: AppColors.of(context).accentEnd,
                             size: 18,
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
                               formatScheduleDay(date),
-                              style: AppTextStyles.body,
+                              style: AppTextStyles.of(context).body,
                             ),
                           ),
-                          const Icon(
+                          Icon(
                             Icons.edit_calendar_rounded,
-                            color: AppColors.textMuted,
+                            color: AppColors.of(context).textMuted,
                             size: 18,
                           ),
                         ],
@@ -1386,8 +1415,9 @@ _showItemDialog(
                 TextField(
                   controller: titleController,
                   autofocus: true,
-                  style: AppTextStyles.body,
+                  style: AppTextStyles.of(context).body,
                   decoration: _itemInputDecoration(
+                    context,
                     info.titleLabel,
                     icon: info.icon,
                   ),
@@ -1395,8 +1425,8 @@ _showItemDialog(
                 const SizedBox(height: 12),
                 TextField(
                   controller: detailsController,
-                  style: AppTextStyles.body,
-                  decoration: _itemInputDecoration(info.detailsLabel),
+                  style: AppTextStyles.of(context).body,
+                  decoration: _itemInputDecoration(context, info.detailsLabel),
                 ),
                 TripLocationField(
                   location: location,
@@ -1416,16 +1446,16 @@ _showItemDialog(
                         Navigator.of(dialogContext).pop();
                         search.onTap();
                       },
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.search_rounded,
-                        color: AppColors.accentEnd,
+                        color: AppColors.of(context).accentEnd,
                         size: 18,
                       ),
                       label: Text(
                         search.label,
-                        style: AppTextStyles.body.copyWith(
-                          color: AppColors.accentEnd,
-                        ),
+                        style: AppTextStyles.of(
+                          context,
+                        ).body.copyWith(color: AppColors.of(context).accentEnd),
                       ),
                     ),
                   ),
@@ -1438,15 +1468,15 @@ _showItemDialog(
                         onPressed: () => Navigator.of(dialogContext).pop(),
                         child: Text(
                           'Cancel',
-                          style: AppTextStyles.button.copyWith(
-                            color: AppColors.textSecondary,
+                          style: AppTextStyles.of(context).button.copyWith(
+                            color: AppColors.of(context).textSecondary,
                           ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: GradientButton(
+                      child: PrimaryButton(
                         onPressed: () {
                           final title = titleController.text.trim();
                           if (title.isEmpty) return;

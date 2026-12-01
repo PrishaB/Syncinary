@@ -82,7 +82,7 @@ class _itineraryState extends State<itinerary_builder> {
               onSelected: (airport) => setState(() => _originAirport = airport),
             ),
             const SizedBox(height: 28),
-            GradientButton(
+            PrimaryButton(
               onPressed: () => updateDisplay(1),
               label: 'Continue',
               icon: Icons.arrow_forward_rounded,
@@ -107,7 +107,7 @@ class _itineraryState extends State<itinerary_builder> {
                   setState(() => _destinationAirport = airport),
             ),
             const SizedBox(height: 28),
-            GradientButton(
+            PrimaryButton(
               onPressed: () => updateDisplay(2),
               label: 'Continue',
               icon: Icons.arrow_forward_rounded,
@@ -169,7 +169,7 @@ class _itineraryState extends State<itinerary_builder> {
               },
             ),
             const SizedBox(height: 28),
-            GradientButton(
+            PrimaryButton(
               onPressed: () => updateDisplay(3),
               label: 'Continue',
               icon: Icons.arrow_forward_rounded,
@@ -192,24 +192,24 @@ class _itineraryState extends State<itinerary_builder> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
               decoration: BoxDecoration(
-                color: AppColors.surfaceLight,
+                color: AppColors.of(context).surfaceLight,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: AppColors.of(context).border),
               ),
               child: Column(
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.person_outline_rounded,
-                        color: AppColors.textSecondary,
+                        color: AppColors.of(context).textSecondary,
                         size: 20,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           '$_passengers ${_passengers == 1 ? 'passenger' : 'passengers'}',
-                          style: AppTextStyles.body,
+                          style: AppTextStyles.of(context).body,
                         ),
                       ),
                     ],
@@ -242,9 +242,9 @@ class _itineraryState extends State<itinerary_builder> {
               width: double.infinity,
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: AppColors.surfaceLight,
+                color: AppColors.of(context).surfaceLight,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: AppColors.of(context).border),
               ),
               child: Row(
                 children: [
@@ -270,7 +270,7 @@ class _itineraryState extends State<itinerary_builder> {
               ),
             ),
             const SizedBox(height: 28),
-            GradientButton(
+            PrimaryButton(
               onPressed: _loading ? null : _handleSearch,
               label: _searchType == SearchType.flights
                   ? 'Search Flights'
@@ -286,7 +286,7 @@ class _itineraryState extends State<itinerary_builder> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Plan a trip'),
-        shape: const Border(bottom: BorderSide(color: AppColors.border)),
+        shape: Border(bottom: BorderSide(color: AppColors.of(context).border)),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(64),
           child: SizedBox(
@@ -314,7 +314,10 @@ class _itineraryState extends State<itinerary_builder> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.groups_rounded, color: AppColors.textMuted),
+            icon: Icon(
+              Icons.groups_rounded,
+              color: AppColors.of(context).textMuted,
+            ),
             tooltip: 'My Groups',
             onPressed: () {
               Navigator.push(
@@ -324,7 +327,10 @@ class _itineraryState extends State<itinerary_builder> {
             },
           ),
           IconButton(
-            icon: const Icon(Icons.logout_rounded, color: AppColors.textMuted),
+            icon: Icon(
+              Icons.logout_rounded,
+              color: AppColors.of(context).textMuted,
+            ),
             tooltip: 'Log out',
             onPressed: () async {
               await FirebaseAuth.instance.signOut();
@@ -375,35 +381,28 @@ class _itineraryState extends State<itinerary_builder> {
                 width: 72,
                 height: 72,
                 decoration: BoxDecoration(
-                  gradient: AppColors.brandGradient,
+                  color: AppColors.of(context).brand,
                   shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.accentStart.withValues(alpha: 0.1),
-                      blurRadius: 28,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
                 ),
                 child: Icon(icon, color: Colors.white, size: 32),
               ),
               const SizedBox(height: 28),
               Text(
                 heading,
-                style: AppTextStyles.headline,
+                style: AppTextStyles.of(context).headline,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
               Text(
                 subtitle,
-                style: AppTextStyles.subtitle,
+                style: AppTextStyles.of(context).subtitle,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 36),
               // Glass card
               Container(
                 padding: const EdgeInsets.all(20),
-                decoration: AppDecorations.glassCard(),
+                decoration: AppDecorations.glassCard(context),
                 child: child,
               ),
             ],
@@ -577,13 +576,15 @@ class _NavChip extends StatelessWidget {
         label: Text(label),
         style: OutlinedButton.styleFrom(
           foregroundColor: isActive
-              ? AppColors.accentEnd
-              : AppColors.textSecondary,
+              ? AppColors.of(context).accentEnd
+              : AppColors.of(context).textSecondary,
           backgroundColor: isActive
-              ? AppColors.surfaceLight
+              ? AppColors.of(context).surfaceLight
               : Colors.transparent,
           side: BorderSide(
-            color: isActive ? AppColors.accentStart : AppColors.border,
+            color: isActive
+                ? AppColors.of(context).accentStart
+                : AppColors.of(context).border,
           ),
           padding: const EdgeInsets.symmetric(horizontal: 14),
         ),
@@ -614,23 +615,27 @@ class _DatePickerTile extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
         decoration: BoxDecoration(
-          color: AppColors.surfaceLight,
+          color: AppColors.of(context).surfaceLight,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: AppColors.of(context).border),
         ),
         child: Row(
           children: [
             Icon(
               icon,
-              color: isSet ? AppColors.accentEnd : AppColors.textMuted,
+              color: isSet
+                  ? AppColors.of(context).accentEnd
+                  : AppColors.of(context).textMuted,
               size: 20,
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Text(
                 label,
-                style: AppTextStyles.body.copyWith(
-                  color: isSet ? AppColors.textPrimary : AppColors.textMuted,
+                style: AppTextStyles.of(context).body.copyWith(
+                  color: isSet
+                      ? AppColors.of(context).textPrimary
+                      : AppColors.of(context).textMuted,
                 ),
               ),
             ),
@@ -681,11 +686,11 @@ class _TypeToggleButton extends StatelessWidget {
         onPressed: onTap,
         style: TextButton.styleFrom(
           backgroundColor: isActive
-              ? AppColors.accentStart.withValues(alpha: 0.18)
+              ? AppColors.of(context).accentStart.withValues(alpha: 0.18)
               : Colors.transparent,
           foregroundColor: isActive
-              ? AppColors.accentEnd
-              : AppColors.textSecondary,
+              ? AppColors.of(context).accentEnd
+              : AppColors.of(context).textSecondary,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         ),
         child: Column(

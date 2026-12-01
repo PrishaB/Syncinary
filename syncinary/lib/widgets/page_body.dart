@@ -12,7 +12,7 @@ class PageBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(gradient: AppColors.backgroundGradient),
+    decoration: BoxDecoration(color: AppColors.of(context).background),
     child: SafeArea(
       child: Align(
         alignment: Alignment.topCenter,

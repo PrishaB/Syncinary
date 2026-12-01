@@ -26,8 +26,10 @@ class GradientAppBar extends StatelessWidget implements PreferredSizeWidget {
       centerTitle: false,
       leading: leading,
       actions: [...?actions, const SettingsButton()],
-      shape: const Border(bottom: BorderSide(color: AppColors.border)),
-      title: titleWidget ?? Text(title ?? '', style: AppTextStyles.title),
+      shape: Border(bottom: BorderSide(color: AppColors.of(context).border)),
+      title:
+          titleWidget ??
+          Text(title ?? '', style: AppTextStyles.of(context).title),
     );
   }
 }

@@ -17,7 +17,9 @@ Future<bool> showConfirmationDialog(
         isDestructive
             ? Icons.warning_amber_rounded
             : Icons.help_outline_rounded,
-        color: isDestructive ? AppColors.error : AppColors.accentEnd,
+        color: isDestructive
+            ? AppColors.of(context).error
+            : AppColors.of(context).accentEnd,
       ),
       title: Text(message, textAlign: TextAlign.center),
       actions: [
@@ -29,9 +31,11 @@ Future<bool> showConfirmationDialog(
           key: const Key('confirmation_dialog_confirm'),
           style: FilledButton.styleFrom(
             backgroundColor: isDestructive
-                ? AppColors.error
-                : AppColors.accentStart,
-            foregroundColor: AppColors.background,
+                ? AppColors.of(context).error
+                : AppColors.of(context).accentStart,
+            foregroundColor: isDestructive
+                ? Theme.of(dialogContext).colorScheme.onError
+                : Theme.of(dialogContext).colorScheme.onPrimary,
           ),
           onPressed: () => Navigator.of(dialogContext).pop(true),
           child: Text(confirmLabel),
