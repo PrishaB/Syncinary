@@ -49,12 +49,23 @@ function fakeFirestore(docs) {
     added,
     // `failAdds` makes that many leading add() calls throw, to exercise the retry.
     failAdds: 0,
+    failReads: false,
+    reads: [],
     collection(c) {
       return {
         doc: (id) => ({
           path: `${c}/${id}`,
           get: async () => snap(`${c}/${id}`),
           collection: (sub) => ({
+            orderBy: () => ({
+              limit: () => ({
+                get: async () => {
+                  this.reads.push(`${c}/${id}/${sub}`);
+                  if (this.failReads) throw new Error('LEAK_read_failed');
+                  return { docs: (docs[`${c}/${id}/${sub}`] || []).map((data) => ({ data: () => data })) };
+                },
+              }),
+            }),
             add: async (record) => {
               if (this.failAdds > 0) {
                 this.failAdds -= 1;
@@ -516,4 +527,44 @@ test('[104-4] malformed Gemini output is rejected with 502 and never returned or
     assert.ok(!('data' in res.body), label);
     assert.ok(!JSON.stringify(res.body).includes('SECRET'), label);
   }
+});
+
+const PREVIOUS_DATA = {
+  ...VALID_REPLY,
+  destinations: [{ ...VALID_REPLY.destinations[0], name: 'PREV_Madeira' }],
+  itinerary: [{ day: 1, date: null, destinationId: 'd1', items: [{ timeOfDay: 'morning', title: 'PREV_Hike', notes: null }] }],
+};
+
+test('[104-3] a refresh sends the latest saved plan of this group to Gemini, never a forged or other one', async () => {
+  const docs = {
+    ...DOCS,
+    'groups/g1/previousRecommendations': [{ data: PREVIOUS_DATA }],
+    'groups/g2/previousRecommendations': [{ data: { ...VALID_REPLY, destinations: [{ name: 'OTHER_Group' }] } }],
+  };
+  const { geminiRequests } = setup({ docs });
+  const forged = { destinations: ['FORGED_Place'] };
+  const res = await post({ ...BODY, previousRecommendation: forged });
+  assert.equal(res.status, 200);
+  assert.match(geminiRequests[0], /PREV_Madeira/);
+  assert.match(geminiRequests[0], /PREV_Hike/);
+  assert.ok(!/FORGED_Place|OTHER_Group/.test(geminiRequests[0]));
+});
+
+test('[104-3] the first run sends no previousRecommendation, and a failed read does not fail the call', async () => {
+  const first = setup();
+  await post(BODY);
+  assert.ok(!first.geminiRequests[0].includes('previousRecommendation": {'));
+
+  const broken = setup({ docs: { ...DOCS, 'groups/g1/previousRecommendations': [{ data: PREVIOUS_DATA }] } });
+  broken.firestore.failReads = true;
+  const res = await post(BODY);
+  assert.equal(res.status, 200);
+  assert.ok(!broken.geminiRequests[0].includes('PREV_Madeira'));
+  assert.ok(!JSON.stringify(res.body).includes('LEAK_'));
+});
+
+test('[104-3] a non-member never causes previousRecommendations to be read', async () => {
+  const { firestore } = setup();
+  assert.equal((await post({ ...BODY, groupId: 'g2' })).status, 403);
+  assert.deepEqual(firestore.reads, []);
 });

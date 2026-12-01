@@ -228,6 +228,10 @@ Runs the whole FR-104 pipeline for the Flutter app (#107, #86). Mounted in
   `groups/{groupId}/previousRecommendations/{id}` (with `requestedBy`, the
   sanitized `request` and `createdAt`) *before* the reply, retrying the write
   once. If it still fails the reply is `persist_failed` with no `data`.
+- For a group member the latest saved record is read server-side and sent to
+  Gemini as `previousRecommendation` (names/titles only) so a refresh differs
+  from the last plan. A failed read or an over-size section is dropped, never
+  an error; a client-sent value is ignored.
 
 | error | HTTP |
 |---|---|
