@@ -40,8 +40,9 @@ class _InviteMembersDialogState extends State<_InviteMembersDialog> {
     super.dispose();
   }
 
-  String get _inviteLink =>
-      'syncinary.app/join/${widget.group.inviteCode ?? widget.group.id}';
+  /// Only admins may invite someone as an admin; other members always invite
+  /// regular users, and don't see the role picker.
+  bool get _canInviteAdmins => widget.service.isAdmin(widget.group);
 
   Future<void> _sendInvite() async {
     final email = _emailController.text.trim();
@@ -51,33 +52,44 @@ class _InviteMembersDialogState extends State<_InviteMembersDialog> {
       _error = null;
     });
     try {
-      await widget.service.inviteMemberByEmail(
+      final role = _canInviteAdmins ? _inviteRole : GroupRole.user;
+      final name = await widget.service.inviteMemberByEmail(
         widget.group,
         email,
-        _inviteRole,
+        role,
       );
       if (!mounted) return;
       Navigator.of(context).pop();
-      await showSuccessOverlay(context, 'Invite sent to $email');
+      await showSuccessOverlay(
+        context,
+        'Invite sent. $name will see it under Join Group.',
+      );
     } on UserNotFoundException {
       if (mounted) {
         setState(() => _error = 'No Syncinary account found for that email.');
+      }
+    } on NotAdminException {
+      if (mounted) {
+        setState(
+          () => _error = 'Only an admin can invite someone as an admin.',
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _copyLink() async {
-    await Clipboard.setData(ClipboardData(text: _inviteLink));
+  Future<void> _copyCode(String code) async {
+    await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Invite link copied')));
+    ).showSnackBar(const SnackBar(content: Text('Invite code copied')));
   }
 
   @override
   Widget build(BuildContext context) {
+    final code = widget.group.inviteCode;
     return Dialog(
       backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: 480),
@@ -129,52 +141,69 @@ class _InviteMembersDialogState extends State<_InviteMembersDialog> {
                   ),
                 ),
               ],
-              const SizedBox(height: 20),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceLight,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _inviteLink,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.caption,
+              if (code != null) ...[
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceLight,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Share this code: $code',
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.caption,
+                        ),
                       ),
+                      IconButton(
+                        onPressed: () => _copyCode(code),
+                        tooltip: 'Copy invite code',
+                        icon: const Icon(Icons.copy_rounded, size: 20),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Friends enter the code under Join Group.',
+                    style: AppTextStyles.caption,
+                  ),
+                ),
+              ],
+              if (_canInviteAdmins) ...[
+                const SizedBox(height: 16),
+                DropdownButtonFormField<GroupRole>(
+                  initialValue: _inviteRole,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Member role'),
+                  dropdownColor: AppColors.surface,
+                  items: const [
+                    DropdownMenuItem(
+                      value: GroupRole.user,
+                      child: Text('User'),
                     ),
-                    IconButton(
-                      onPressed: _copyLink,
-                      tooltip: 'Copy invite link',
-                      icon: const Icon(Icons.copy_rounded, size: 20),
+                    DropdownMenuItem(
+                      value: GroupRole.admin,
+                      child: Text('Admin'),
                     ),
                   ],
+                  onChanged: _busy
+                      ? null
+                      : (value) {
+                          if (value != null) {
+                            setState(() => _inviteRole = value);
+                          }
+                        },
                 ),
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<GroupRole>(
-                initialValue: _inviteRole,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Member role'),
-                dropdownColor: AppColors.surface,
-                items: const [
-                  DropdownMenuItem(value: GroupRole.user, child: Text('User')),
-                  DropdownMenuItem(
-                    value: GroupRole.admin,
-                    child: Text('Admin'),
-                  ),
-                ],
-                onChanged: _busy
-                    ? null
-                    : (value) {
-                        if (value != null) setState(() => _inviteRole = value);
-                      },
-              ),
+              ],
               const SizedBox(height: 24),
               SizedBox(
                 width: double.infinity,
