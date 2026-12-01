@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -66,7 +67,8 @@ void main() {
   testWidgets('shows a loading state while flight cards render underneath', (tester) async {
     final completer = Completer<http.Response>();
     final client = MockClient((request) => completer.future);
-    final service = RecommendationService(client: client, idTokenProvider: () async => null);
+    final service = RecommendationService(
+        client: client, idTokenProvider: () async => null, firestore: FakeFirebaseFirestore());
 
     await tester.pumpWidget(_wrap(flight_search(
       title: 'Flight Results',
@@ -91,7 +93,8 @@ void main() {
 
   testWidgets('shows the summary and destination on success', (tester) async {
     final client = MockClient((request) async => http.Response(jsonEncode(_successBody()), 200));
-    final service = RecommendationService(client: client, idTokenProvider: () async => null);
+    final service = RecommendationService(
+        client: client, idTokenProvider: () async => null, firestore: FakeFirebaseFirestore());
 
     await tester.pumpWidget(_wrap(flight_search(
       title: 'Flight Results',
@@ -113,7 +116,8 @@ void main() {
   testWidgets('shows the empty state for zero destinations', (tester) async {
     final client =
         MockClient((request) async => http.Response(jsonEncode(_emptyDestinationsBody()), 200));
-    final service = RecommendationService(client: client, idTokenProvider: () async => null);
+    final service = RecommendationService(
+        client: client, idTokenProvider: () async => null, firestore: FakeFirebaseFirestore());
 
     await tester.pumpWidget(_wrap(flight_search(
       title: 'Flight Results',
@@ -134,7 +138,8 @@ void main() {
           jsonEncode({'ok': false, 'error': 'empty_payload', 'message': 'nothing to recommend from'}),
           200,
         ));
-    final service = RecommendationService(client: client, idTokenProvider: () async => null);
+    final service = RecommendationService(
+        client: client, idTokenProvider: () async => null, firestore: FakeFirebaseFirestore());
 
     await tester.pumpWidget(_wrap(flight_search(
       title: 'Flight Results',
@@ -163,7 +168,8 @@ void main() {
       }
       return http.Response(jsonEncode(_successBody()), 200);
     });
-    final service = RecommendationService(client: client, idTokenProvider: () async => null);
+    final service = RecommendationService(
+        client: client, idTokenProvider: () async => null, firestore: FakeFirebaseFirestore());
 
     await tester.pumpWidget(_wrap(flight_search(
       title: 'Flight Results',
@@ -204,7 +210,8 @@ void main() {
 
   testWidgets('renders flight cards unaffected when a service is passed', (tester) async {
     final client = MockClient((request) async => http.Response(jsonEncode(_successBody()), 200));
-    final service = RecommendationService(client: client, idTokenProvider: () async => null);
+    final service = RecommendationService(
+        client: client, idTokenProvider: () async => null, firestore: FakeFirebaseFirestore());
 
     await tester.pumpWidget(_wrap(flight_search(
       title: 'Flight Results',
@@ -224,7 +231,8 @@ void main() {
 
   testWidgets('renders suggestions above the "No flights found" message', (tester) async {
     final client = MockClient((request) async => http.Response(jsonEncode(_successBody()), 200));
-    final service = RecommendationService(client: client, idTokenProvider: () async => null);
+    final service = RecommendationService(
+        client: client, idTokenProvider: () async => null, firestore: FakeFirebaseFirestore());
 
     await tester.pumpWidget(_wrap(flight_search(
       title: 'Flight Results',
