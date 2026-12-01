@@ -755,6 +755,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
     }
 
+    Finder inDialog(String text) =>
+        find.descendant(of: find.byType(AlertDialog), matching: find.text(text));
+
     Future<void> tapAdd(WidgetTester tester) async {
       await tester.ensureVisible(addButton);
       await tester.tap(addButton);
@@ -774,8 +777,8 @@ void main() {
 
       await tapAdd(tester);
       expect(find.text('Add 2 items?'), findsOneWidget);
-      expect(find.text('• Beach walk'), findsOneWidget);
-      expect(find.text('• Art Deco tour'), findsOneWidget);
+      expect(inDialog('Beach walk'), findsOneWidget);
+      expect(inDialog('Art Deco tour'), findsOneWidget);
       expect(find.text('Monday, June 1st'), findsOneWidget);
 
       await tester.tap(find.text('Add 2 items'));
@@ -829,6 +832,52 @@ void main() {
       expect(await stored(), hasLength(2));
       expect(find.text('Already in itinerary'), findsOneWidget);
       expect(tester.widget<OutlinedButton>(addButton).onPressed, isNull);
+    });
+
+    testWidgets('an admin unchecks an item and only the rest is added', (tester) async {
+      await pump(tester);
+      await tapAdd(tester);
+      await tester.tap(find.byKey(const ValueKey('preview-item-1')));
+      await tester.pump();
+      expect(find.text('Add 1 of 2 items?'), findsOneWidget);
+      await tester.tap(find.text('Add 1 of 2 items'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Added 1 item to the itinerary'), findsOneWidget);
+      final docs = await stored();
+      expect(docs.map((d) => d['title']), ['Beach walk']);
+      expect(docs.single['status'], 'approved');
+      expect(docs.single['day'], '2026-06-01');
+    });
+
+    testWidgets('a member unchecks an item and only the rest is suggested', (tester) async {
+      await pump(tester, uid: 'alex-uid');
+      await tapAdd(tester);
+      await tester.tap(find.byKey(const ValueKey('preview-item-0')));
+      await tester.pump();
+      await tester.tap(find.text('Suggest 1 of 2 items'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Suggested 1 item for admin approval'), findsOneWidget);
+      final docs = await stored();
+      expect(docs.map((d) => d['title']), ['Art Deco tour']);
+      expect(docs.single['status'], 'suggested');
+    });
+
+    testWidgets('after a partial add the button stays and offers only the rest',
+        (tester) async {
+      await pump(tester);
+      await tapAdd(tester);
+      await tester.tap(find.byKey(const ValueKey('preview-item-1')));
+      await tester.pump();
+      await tester.tap(find.text('Add 1 of 2 items'));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<OutlinedButton>(addButton).onPressed, isNotNull);
+      await tapAdd(tester);
+      expect(find.text('Add 1 item?'), findsOneWidget);
+      expect(inDialog('Art Deco tour'), findsOneWidget);
+      expect(find.text('1 already in the itinerary will be skipped.'), findsOneWidget);
     });
 
     testWidgets('an undated plan with no schedule asks for a start date', (tester) async {
