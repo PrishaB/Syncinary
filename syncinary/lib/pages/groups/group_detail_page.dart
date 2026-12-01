@@ -286,10 +286,10 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
                     spacing: 12,
                     runSpacing: 12,
                     children: [
-                      GradientButton(
+                      OutlinedButton.icon(
                         onPressed: () => _planItinerary(group),
-                        label: 'Plan Itinerary',
-                        icon: Icons.map_outlined,
+                        icon: const Icon(Icons.map_outlined),
+                        label: const Text('Plan Itinerary'),
                       ),
                       OutlinedButton.icon(
                         onPressed: () =>
