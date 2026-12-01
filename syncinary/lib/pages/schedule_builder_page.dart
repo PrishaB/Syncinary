@@ -4,6 +4,7 @@ import '../models/group.dart';
 import '../models/schedule.dart';
 import '../models/trip_location.dart';
 import '../services/place_service.dart';
+import '../services/travel_location_service.dart';
 import '../models/recommendation.dart';
 import '../services/recommendation_service.dart';
 import '../services/recommendation_to_schedule.dart';
@@ -79,6 +80,7 @@ class ScheduleBuilderPage extends StatefulWidget {
     required this.group,
     ScheduleService? service,
     this.placeService,
+    this.travelLocationService,
     RecommendationService? recommendationService,
   }) : _service = service,
        _recommendationService = recommendationService;
@@ -86,6 +88,7 @@ class ScheduleBuilderPage extends StatefulWidget {
   final Group group;
   final ScheduleService? _service;
   final PlaceService? placeService;
+  final TravelLocationService? travelLocationService;
   final RecommendationService? _recommendationService;
 
   @override
@@ -94,6 +97,10 @@ class ScheduleBuilderPage extends StatefulWidget {
 
 class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
   late final ScheduleService _service = widget._service ?? ScheduleService();
+  late final TravelLocationService _locations =
+      widget.travelLocationService ??
+      TravelLocationService(places: widget.placeService);
+  bool _addingItem = false;
   late final RecommendationService _recommendationService =
       widget._recommendationService ?? RecommendationService();
 
@@ -102,6 +109,23 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
   final _advisorKey = GlobalKey();
 
   String get _groupId => widget.group.id;
+
+  @override
+  void dispose() {
+    if (widget.travelLocationService == null) _locations.dispose();
+    super.dispose();
+  }
+
+  void _showMissingLocation(TripLocation? location) {
+    if (!mounted || location != null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Saved, but the map location could not be found automatically. You can add it from Map View.',
+        ),
+      ),
+    );
+  }
 
   /// The day shown in the Day Plan panel. Null, or a day that has since been
   /// removed, falls back to the first day of the trip.
@@ -250,6 +274,7 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
         builder: (_) => itinerary_builder(
           initialSearchType: searchType,
           onFlightSelected: _addSelectedFlight,
+          onHotelSelected: _addSelectedHotel,
         ),
       ),
     );
@@ -297,10 +322,14 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
 
       final suggest = !_isAdmin;
 
+      final location = await _locations.flight(offer);
+      if (!mounted) return;
+
       await _service.addItem(
         _groupId,
         date: date,
         type: ScheduleItemType.flight,
+        location: location,
         title: title,
         details: details,
         status: suggest
@@ -323,15 +352,56 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
           ),
         ),
       );
+      _showMissingLocation(location);
     } catch (e) {
       rethrow;
     }
+  }
+
+  Future<void> _addSelectedHotel(
+    Map<String, dynamic> hotel,
+    DateTime checkIn,
+    DateTime checkOut,
+    String destination,
+  ) async {
+    final location = await _locations.hotel(hotel, destination: destination);
+    if (!mounted) return;
+    final suggest = !_isAdmin;
+    await _service.addItem(
+      _groupId,
+      date: checkIn,
+      type: ScheduleItemType.hotel,
+      title: hotel['name']?.toString() ?? 'Hotel stay',
+      details: [
+        'Check-in: ${scheduleDayKey(checkIn)}',
+        'Check-out: ${scheduleDayKey(checkOut)}',
+        if (hotel['rate_per_night']?['lowest'] != null)
+          'Per night: ${hotel['rate_per_night']['lowest']}',
+      ].join('\n'),
+      location: location,
+      status: suggest
+          ? ScheduleItemStatus.suggested
+          : ScheduleItemStatus.approved,
+    );
+    if (!mounted) return;
+    setState(() => _selectedDayKey = scheduleDayKey(checkIn));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          suggest
+              ? 'Hotel suggested for admin approval.'
+              : 'Hotel added to itinerary!',
+        ),
+      ),
+    );
+    _showMissingLocation(location);
   }
 
   /// Adds an item on the date picked in the dialog (defaulting to the day open
   /// in the Day Plan), then shows that day. The admin's item goes straight
   /// onto the itinerary; a member's becomes a suggestion.
   Future<void> _addItem(ScheduleItemType type, ScheduleDay? selectedDay) async {
+    if (_addingItem) return;
     final suggest = !_isAdmin;
     final result = await _showItemDialog(
       context,
@@ -351,21 +421,35 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
         ScheduleItemType.activity => null,
       },
     );
-    if (result == null) return;
+    if (result == null || !mounted) return;
+    setState(() => _addingItem = true);
     try {
+      final location =
+          result.location ??
+          (result.locationChanged
+              ? null
+              : await _locations.manual(
+                  type: type,
+                  title: result.title,
+                  details: result.details,
+                ));
+      if (!mounted) return;
       await _service.addItem(
         _groupId,
         date: result.date,
         type: type,
         title: result.title,
         details: result.details,
-        location: result.location,
+        location: location,
         status: suggest
             ? ScheduleItemStatus.suggested
             : ScheduleItemStatus.approved,
       );
       if (!mounted) return;
       setState(() => _selectedDayKey = scheduleDayKey(result.date));
+      if (type != ScheduleItemType.activity && !result.locationChanged) {
+        _showMissingLocation(location);
+      }
       if (suggest) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -380,6 +464,8 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
         '${suggest ? 'suggest' : 'add'} the ${_typeInfo(type).noun}',
         e,
       );
+    } finally {
+      if (mounted) setState(() => _addingItem = false);
     }
   }
 
@@ -501,9 +587,23 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
                       : null,
                   onDeleteItem: isAdmin ? _deleteItem : null,
                 );
-                final addPanel = _AddToTripPanel(
-                  suggest: !isAdmin,
-                  onAdd: (type) => _addItem(type, selectedDay),
+                final addPanel = Column(
+                  children: [
+                    AbsorbPointer(
+                      absorbing: _addingItem,
+                      child: _AddToTripPanel(
+                        suggest: !isAdmin,
+                        onAdd: (type) => _addItem(type, selectedDay),
+                      ),
+                    ),
+                    if (_addingItem) ...[
+                      const SizedBox(height: 8),
+                      const LinearProgressIndicator(),
+                      const Text(
+                        'Saving your stop and finding its map location…',
+                      ),
+                    ],
+                  ],
                 );
                 final suggestionsPanel = _SuggestionsPanel(
                   suggestions: suggestions,

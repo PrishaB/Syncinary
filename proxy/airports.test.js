@@ -19,6 +19,12 @@ test('resolves a matching airport but rejects missing, distant, ambiguous and mi
     [{ ...airport, code: 'LHR', name: 'London Heathrow Airport' }]).code, 'LHR');
 });
 
+test('[202-2] airport matches include catalog coordinates for map pins', () => {
+  const result = resolveAirport(place, [airport]);
+  assert.equal(result.latitude, airport.latitude);
+  assert.equal(result.longitude, airport.longitude);
+});
+
 async function withServer(options, run) {
   const app = express();
   app.use('/airports', createAirportRouter({ catalog: [airport], ...options }));
@@ -33,7 +39,10 @@ test('validates query, resolves known codes without Google, and reports missing 
     assert.equal((await fetch(`${url}?q=a`)).status, 400);
     const response = await fetch(`${url}?q=ind`);
     assert.equal(response.headers.get('cache-control'), 'no-store');
-    assert.equal((await response.json()).airports[0].code, 'IND');
+    const result = (await response.json()).airports[0];
+    assert.equal(result.code, 'IND');
+    assert.equal(result.latitude, airport.latitude);
+    assert.equal(result.longitude, airport.longitude);
     assert.equal((await fetch(`${url}?q=Indianapolis`)).status, 503);
   });
 });

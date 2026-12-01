@@ -20,11 +20,13 @@ class itinerary_builder extends StatefulWidget {
     super.key,
     this.initialSearchType = SearchType.flights,
     this.onFlightSelected,
+    this.onHotelSelected,
   });
 
   /// Which way the Flights/Hotels toggle on the last step starts out.
   final SearchType initialSearchType;
   final Future<void> Function(Map<String, dynamic>)? onFlightSelected;
+  final HotelSelectionCallback? onHotelSelected;
 
   @override
   State<itinerary_builder> createState() => _itineraryState();
@@ -464,7 +466,15 @@ class _itineraryState extends State<itinerary_builder> {
 
       Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => HotelSearch(initialResults: results)),
+        MaterialPageRoute(
+          builder: (_) => HotelSearch(
+            initialResults: results,
+            checkInDate: _departureDate,
+            checkOutDate: _returnDate,
+            destination: _endController.text.trim(),
+            onHotelSelected: widget.onHotelSelected,
+          ),
+        ),
       );
 
       return;

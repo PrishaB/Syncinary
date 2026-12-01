@@ -169,7 +169,9 @@ class _TripMapPageState extends State<TripMapPage> {
               for (final item in visible)
                 Card(
                   key: ValueKey('stop-${item.id}'),
-                  color: item.id == _selectedId ? AppColors.of(context).surfaceLight : null,
+                  color: item.id == _selectedId
+                      ? AppColors.of(context).surfaceLight
+                      : null,
                   child: ListTile(
                     leading: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -339,7 +341,13 @@ class _RouteMapState extends State<_RouteMap> {
   MapTileClient? _tileClient;
   late final TileProvider _tileProvider;
   bool _tileError = false;
+  bool _useFallback = false;
   int _tileGeneration = 0;
+
+  // Separate hosts let the map recover when a browser/network cannot reach
+  // the primary tile service. Both use OpenStreetMap data and attribution.
+  static const _primaryTiles = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  static const _fallbackTiles = 'https://tile.openstreetmap.de/{z}/{x}/{y}.png';
 
   @override
   void initState() {
@@ -417,9 +425,9 @@ class _RouteMapState extends State<_RouteMap> {
           children: [
             TileLayer(
               key: ValueKey(_tileGeneration),
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              urlTemplate: _useFallback ? _fallbackTiles : _primaryTiles,
               userAgentPackageName: 'app.syncinary',
-              maxNativeZoom: 19,
+              maxNativeZoom: _useFallback ? 18 : 19,
               tileProvider: _tileProvider,
               errorTileCallback: (_, error, stackTrace) {
                 if (_tileError || tileGeneration != _tileGeneration) return;
@@ -427,7 +435,14 @@ class _RouteMapState extends State<_RouteMap> {
                   if (mounted &&
                       !_tileError &&
                       tileGeneration == _tileGeneration) {
-                    setState(() => _tileError = true);
+                    setState(() {
+                      if (!_useFallback) {
+                        _useFallback = true;
+                        ++_tileGeneration;
+                      } else {
+                        _tileError = true;
+                      }
+                    });
                   }
                 });
                 WidgetsBinding.instance.ensureVisualUpdate();
@@ -589,6 +604,7 @@ class _RouteMapState extends State<_RouteMap> {
                     TextButton(
                       onPressed: () => setState(() {
                         _tileError = false;
+                        _useFallback = false;
                         ++_tileGeneration;
                       }),
                       child: const Text('Retry map'),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -5,6 +6,39 @@ import 'package:syncinary/services/map_tile_client.dart';
 
 void main() {
   final tile = Uri.parse('https://tile.openstreetmap.org/5/16/11.png');
+
+  test(
+    '[202-3] stalled tile headers and bodies time out instead of hanging',
+    () async {
+      for (final headersReceived in [false, true]) {
+        final body = StreamController<List<int>>();
+        final pending = Completer<http.StreamedResponse>();
+        final client = MapTileClient(
+          requestTimeout: const Duration(milliseconds: 20),
+          client: MockClient.streaming(
+            (_, _) => headersReceived
+                ? Future.value(http.StreamedResponse(body.stream, 200))
+                : pending.future,
+          ),
+        );
+        await expectLater(
+          client.get(tile),
+          throwsA(
+            isA<http.ClientException>().having(
+              (e) => e.message,
+              'message',
+              contains('timed out'),
+            ),
+          ),
+        );
+        if (!headersReceived) {
+          pending.complete(http.StreamedResponse(Stream.value([]), 200));
+        }
+        if (headersReceived) await body.close();
+        client.close();
+      }
+    },
+  );
 
   test('[202-1] a temporary tile connection failure is retried', () async {
     var calls = 0;

@@ -3,17 +3,68 @@ import '../theme/app_theme.dart';
 import '../widgets/gradient_app_bar.dart';
 import '../widgets/page_body.dart';
 
-class HotelSearch extends StatelessWidget {
-  const HotelSearch({super.key, required this.initialResults});
+typedef HotelSelectionCallback =
+    Future<void> Function(
+      Map<String, dynamic> hotel,
+      DateTime checkIn,
+      DateTime checkOut,
+      String destination,
+    );
+
+class HotelSearch extends StatefulWidget {
+  const HotelSearch({
+    super.key,
+    required this.initialResults,
+    this.checkInDate,
+    this.checkOutDate,
+    this.destination = '',
+    this.onHotelSelected,
+  });
 
   final List<dynamic> initialResults;
+  final DateTime? checkInDate;
+  final DateTime? checkOutDate;
+  final String destination;
+  final HotelSelectionCallback? onHotelSelected;
+
+  @override
+  State<HotelSearch> createState() => _HotelSearchState();
+}
+
+class _HotelSearchState extends State<HotelSearch> {
+  bool _busy = false;
+
+  Future<void> _addHotel(Map hotel) async {
+    if (_busy ||
+        widget.onHotelSelected == null ||
+        widget.checkInDate == null ||
+        widget.checkOutDate == null) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await widget.onHotelSelected!(
+        Map<String, dynamic>.from(hotel),
+        widget.checkInDate!,
+        widget.checkOutDate!,
+        widget.destination,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not add hotel. Please try again.')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: const GradientAppBar(title: 'Hotel Results'),
     body: PageBody(
       maxWidth: 880,
-      child: initialResults.isEmpty
+      child: widget.initialResults.isEmpty
           ? Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
@@ -42,10 +93,10 @@ class HotelSearch extends StatelessWidget {
             )
           : ListView.separated(
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
-              itemCount: initialResults.length,
+              itemCount: widget.initialResults.length,
               separatorBuilder: (_, _) => const SizedBox(height: 16),
               itemBuilder: (_, i) {
-                final hotel = initialResults[i];
+                final hotel = widget.initialResults[i];
                 final name = hotel['name']?.toString() ?? 'Unknown Hotel';
                 final rating = hotel['overall_rating'];
                 final reviews = hotel['reviews'];
@@ -119,6 +170,20 @@ class HotelSearch extends StatelessWidget {
                               style: AppTextStyles.of(context).caption,
                             ),
                           ],
+                        ),
+                      ],
+                      if (widget.onHotelSelected != null) ...[
+                        const SizedBox(height: 16),
+                        OutlinedButton.icon(
+                          onPressed:
+                              _busy ||
+                                  hotel is! Map ||
+                                  widget.checkInDate == null ||
+                                  widget.checkOutDate == null
+                              ? null
+                              : () => _addHotel(hotel),
+                          icon: const Icon(Icons.add_rounded),
+                          label: Text(_busy ? 'Adding…' : 'Add to Itinerary'),
                         ),
                       ],
                     ],
