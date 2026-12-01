@@ -187,8 +187,6 @@ class _SignUpPageState extends State<SignUpPage>
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-
     return Scaffold(
       body: Container(
         width: double.infinity,
@@ -197,7 +195,7 @@ class _SignUpPageState extends State<SignUpPage>
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 28),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
               child: FadeTransition(
                 opacity: _fadeAnimation,
                 child: SlideTransition(
@@ -207,10 +205,10 @@ class _SignUpPageState extends State<SignUpPage>
                     children: [
                       // ── Logo / branding ────────────────
                       _buildBranding(),
-                      const SizedBox(height: 40),
+                      const SizedBox(height: 28),
 
                       // ── Login card ─────────────────────
-                      _buildLoginCard(size),
+                      _buildLoginCard(),
                     ],
                   ),
                 ),
@@ -234,9 +232,9 @@ class _SignUpPageState extends State<SignUpPage>
             gradient: AppColors.brandGradient,
             boxShadow: [
               BoxShadow(
-                color: AppColors.accentStart.withValues(alpha: 0.4),
+                color: AppColors.accentStart.withValues(alpha: 0.12),
                 blurRadius: 32,
-                spreadRadius: 4,
+                spreadRadius: 0,
               ),
             ],
           ),
@@ -248,18 +246,14 @@ class _SignUpPageState extends State<SignUpPage>
         ),
         const SizedBox(height: 24),
 
-        // App name with gradient text
-        ShaderMask(
-          shaderCallback: (bounds) =>
-              AppColors.brandGradient.createShader(bounds),
-          child: const Text(
-            'Syncinary',
-            style: TextStyle(
-              fontSize: 36,
-              fontWeight: FontWeight.w800,
-              color: Colors.white,
-              letterSpacing: -1,
-            ),
+        // App name
+        const Text(
+          'Syncinary',
+          style: TextStyle(
+            fontSize: 36,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textPrimary,
+            letterSpacing: -1,
           ),
         ),
         const SizedBox(height: 8),
@@ -274,9 +268,10 @@ class _SignUpPageState extends State<SignUpPage>
     );
   }
 
-  Widget _buildLoginCard(Size size) {
+  Widget _buildLoginCard() {
     return Container(
-      width: size.width > 420 ? 400 : double.infinity,
+      width: double.infinity,
+      constraints: const BoxConstraints(maxWidth: 440),
       decoration: AppDecorations.glassCard(radius: 20),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
