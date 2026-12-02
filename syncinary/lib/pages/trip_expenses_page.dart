@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/page_body.dart';
 import '../models/expense.dart';
 import '../models/expense_split.dart';
 import '../models/group.dart';
@@ -11,7 +12,7 @@ import '../widgets/gradient_app_bar.dart';
 /// Three-panel "Cost Splitter" layout: itemized expenses, a total + add-expense
 /// form, and each member's allocated costs. Expenses default to personal, with
 /// equal and custom percentage splits. Panels stack below [_wideBreakpoint].
-const double _wideBreakpoint = 760;
+const double _wideBreakpoint = 1120;
 
 class TripExpensesPage extends StatefulWidget {
   const TripExpensesPage({
@@ -106,95 +107,89 @@ class _TripExpensesPageState extends State<TripExpensesPage> {
         widget.group.memberById(currentUserId)?.role == GroupRole.admin;
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
       appBar: const GradientAppBar(title: 'Cost Splitter'),
-      body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.backgroundGradient),
-        child: SafeArea(
-          child: StreamBuilder<List<Expense>>(
-            stream: _expenses,
-            builder: (context, snapshot) {
-              final expenses = snapshot.data ?? const <Expense>[];
-              final total = expenses.fold<double>(
-                0,
-                (sum, e) => sum + e.amount,
-              );
-              final members = widget.group.members;
+      body: PageBody(
+        maxWidth: 1440,
+        child: StreamBuilder<List<Expense>>(
+          stream: _expenses,
+          builder: (context, snapshot) {
+            final expenses = snapshot.data ?? const <Expense>[];
+            final total = expenses.fold<double>(0, (sum, e) => sum + e.amount);
+            final members = widget.group.members;
 
-              // Use the same cent allocation as the percentage preview.
-              final totalsByMember = <String, double>{
-                for (final m in members) m.id: 0,
-              };
-              for (final expense in expenses) {
-                for (final share
-                    in expense.split.amountsFor(expense.amount).entries) {
-                  totalsByMember[share.key] =
-                      (totalsByMember[share.key] ?? 0) + share.value;
-                }
+            // Use the same cent allocation as the percentage preview.
+            final totalsByMember = <String, double>{
+              for (final m in members) m.id: 0,
+            };
+            for (final expense in expenses) {
+              for (final share
+                  in expense.split.amountsFor(expense.amount).entries) {
+                totalsByMember[share.key] =
+                    (totalsByMember[share.key] ?? 0) + share.value;
               }
+            }
 
-              final breakdown = _ItemizedBreakdown(
-                expenses: expenses,
-                currentUserId: currentUserId,
-                isAdmin: isAdmin,
-                onDelete: _deleteExpense,
-                members: members,
-              );
-              final addForm = _AddExpenseForm(
-                total: total,
-                nameController: _nameController,
-                amountController: _amountController,
-                error: _formError,
-                busy: _busy,
-                onAdd: _addExpense,
-                split: _split,
-                members: members,
-                currentUserId: currentUserId,
-                onSplitChanged: (split) => setState(() => _split = split),
-              );
-              final splitPanel = _PerPersonPanel(
-                members: members,
-                total: total,
-                totalsByMember: totalsByMember,
-              );
+            final breakdown = _ItemizedBreakdown(
+              expenses: expenses,
+              currentUserId: currentUserId,
+              isAdmin: isAdmin,
+              onDelete: _deleteExpense,
+              members: members,
+            );
+            final addForm = _AddExpenseForm(
+              total: total,
+              nameController: _nameController,
+              amountController: _amountController,
+              error: _formError,
+              busy: _busy,
+              onAdd: _addExpense,
+              split: _split,
+              members: members,
+              currentUserId: currentUserId,
+              onSplitChanged: (split) => setState(() => _split = split),
+            );
+            final splitPanel = _PerPersonPanel(
+              members: members,
+              total: total,
+              totalsByMember: totalsByMember,
+            );
 
-              return LayoutBuilder(
-                builder: (context, constraints) {
-                  final padding = const EdgeInsets.fromLTRB(24, 88, 24, 32);
-                  if (constraints.maxWidth >= _wideBreakpoint) {
-                    return SingleChildScrollView(
-                      padding: padding,
-                      child: IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: breakdown),
-                            const SizedBox(width: 16),
-                            Expanded(child: addForm),
-                            const SizedBox(width: 16),
-                            Expanded(child: splitPanel),
-                          ],
-                        ),
-                      ),
-                    );
-                  }
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final padding = const EdgeInsets.fromLTRB(20, 24, 20, 32);
+                if (constraints.maxWidth >=
+                    _wideBreakpoint *
+                        MediaQuery.textScalerOf(context).scale(1)) {
                   return SingleChildScrollView(
                     padding: padding,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        breakdown,
-                        const SizedBox(height: 20),
-                        addForm,
-                        const SizedBox(height: 20),
-                        splitPanel,
+                        Expanded(child: breakdown),
+                        const SizedBox(width: 16),
+                        Expanded(child: addForm),
+                        const SizedBox(width: 16),
+                        Expanded(child: splitPanel),
                       ],
                     ),
                   );
-                },
-              );
-            },
-          ),
+                }
+                return SingleChildScrollView(
+                  padding: padding,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      breakdown,
+                      const SizedBox(height: 20),
+                      addForm,
+                      const SizedBox(height: 20),
+                      splitPanel,
+                    ],
+                  ),
+                );
+              },
+            );
+          },
         ),
       ),
     );
@@ -221,16 +216,18 @@ class _ItemizedBreakdown extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
-      decoration: AppDecorations.glassCard(),
+      decoration: AppDecorations.glassCard(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Itemized Breakdown', style: AppTextStyles.title),
+          Text('Itemized Breakdown', style: AppTextStyles.of(context).title),
           const SizedBox(height: 14),
           if (expenses.isEmpty)
             Text(
               'No expenses yet.',
-              style: AppTextStyles.body.copyWith(color: AppColors.textMuted),
+              style: AppTextStyles.of(
+                context,
+              ).body.copyWith(color: AppColors.of(context).textMuted),
             )
           else
             ...expenses.map((expense) {
@@ -247,19 +244,19 @@ class _ItemizedBreakdown extends StatelessWidget {
                         Expanded(
                           child: Text(
                             '${expense.name}: \$${expense.amount.toStringAsFixed(2)}',
-                            style: AppTextStyles.body,
+                            style: AppTextStyles.of(context).body,
                           ),
                         ),
                         if (canDelete)
                           InkWell(
                             onTap: () => onDelete(expense),
                             borderRadius: BorderRadius.circular(20),
-                            child: const Padding(
+                            child: Padding(
                               padding: EdgeInsets.all(4),
                               child: Icon(
                                 Icons.close_rounded,
                                 size: 16,
-                                color: AppColors.textMuted,
+                                color: AppColors.of(context).textMuted,
                               ),
                             ),
                           ),
@@ -270,8 +267,8 @@ class _ItemizedBreakdown extends StatelessWidget {
                       if ((percentages[share.key] ?? 0) > 0)
                         Text(
                           '${_memberName(share.key)} · ${percentages[share.key]!.toStringAsFixed(2)}% · \$${share.value.toStringAsFixed(2)}',
-                          style: AppTextStyles.caption.copyWith(
-                            color: AppColors.textSecondary,
+                          style: AppTextStyles.of(context).caption.copyWith(
+                            color: AppColors.of(context).textSecondary,
                           ),
                         ),
                   ],
@@ -321,31 +318,40 @@ class _AddExpenseForm extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
-      decoration: AppDecorations.glassCard(),
+      decoration: AppDecorations.glassCard(context),
       child: Column(
         children: [
-          Text('Total', style: AppTextStyles.subtitle),
+          Text('Total', style: AppTextStyles.of(context).subtitle),
           const SizedBox(height: 4),
-          Text('\$${total.toStringAsFixed(2)}', style: AppTextStyles.headline),
+          Text(
+            '\$${total.toStringAsFixed(2)}',
+            style: AppTextStyles.of(context).headline,
+          ),
           const SizedBox(height: 24),
           Align(
             alignment: Alignment.centerLeft,
-            child: Text('Add a custom expense', style: AppTextStyles.body),
+            child: Text(
+              'Add a custom expense',
+              style: AppTextStyles.of(context).body,
+            ),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: nameController,
             enabled: !busy,
-            style: AppTextStyles.body,
-            decoration: AppDecorations.inputDecoration(label: 'Expense Name'),
+            style: AppTextStyles.of(context).body,
+            decoration: AppDecorations.inputDecoration(
+              context,
+              label: 'Expense Name',
+            ),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: amountController,
             enabled: !busy,
-            style: AppTextStyles.body,
+            style: AppTextStyles.of(context).body,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: AppDecorations.inputDecoration(label: 'Cost'),
+            decoration: AppDecorations.inputDecoration(context, label: 'Cost'),
           ),
           const SizedBox(height: 18),
           ValueListenableBuilder<TextEditingValue>(
@@ -363,11 +369,13 @@ class _AddExpenseForm extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               error!,
-              style: AppTextStyles.caption.copyWith(color: AppColors.error),
+              style: AppTextStyles.of(
+                context,
+              ).caption.copyWith(color: AppColors.of(context).error),
             ),
           ],
           const SizedBox(height: 18),
-          GradientButton(
+          PrimaryButton(
             onPressed: busy || split.validationError != null ? null : onAdd,
             label: 'Add',
             isLoading: busy,
@@ -394,7 +402,7 @@ class _PerPersonPanel extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
-      decoration: AppDecorations.glassCard(),
+      decoration: AppDecorations.glassCard(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -402,10 +410,10 @@ class _PerPersonPanel extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
               decoration: BoxDecoration(
-                color: AppColors.surfaceLight,
+                color: AppColors.of(context).surfaceLight,
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: Text('By Person', style: AppTextStyles.body),
+              child: Text('By Person', style: AppTextStyles.of(context).body),
             ),
           ),
           const SizedBox(height: 18),
@@ -419,20 +427,20 @@ class _PerPersonPanel extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      const CircleAvatar(
+                      CircleAvatar(
                         radius: 14,
-                        backgroundColor: AppColors.surfaceLight,
+                        backgroundColor: AppColors.of(context).surfaceLight,
                         child: Icon(
                           Icons.person,
                           size: 16,
-                          color: AppColors.textMuted,
+                          color: AppColors.of(context).textMuted,
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           '${member.username}: \$${memberTotal.toStringAsFixed(2)}',
-                          style: AppTextStyles.body,
+                          style: AppTextStyles.of(context).body,
                         ),
                       ),
                     ],
@@ -446,9 +454,9 @@ class _PerPersonPanel extends StatelessWidget {
                           child: LinearProgressIndicator(
                             value: percent / 100,
                             minHeight: 6,
-                            backgroundColor: AppColors.surfaceLight,
-                            valueColor: const AlwaysStoppedAnimation(
-                              AppColors.accentEnd,
+                            backgroundColor: AppColors.of(context).surfaceLight,
+                            valueColor: AlwaysStoppedAnimation(
+                              AppColors.of(context).accentEnd,
                             ),
                           ),
                         ),
@@ -456,7 +464,7 @@ class _PerPersonPanel extends StatelessWidget {
                       const SizedBox(width: 8),
                       Text(
                         '${percent.toStringAsFixed(0)}%',
-                        style: AppTextStyles.caption,
+                        style: AppTextStyles.of(context).caption,
                       ),
                     ],
                   ),

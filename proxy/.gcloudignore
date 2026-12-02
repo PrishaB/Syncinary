@@ -8,5 +8,11 @@
 !server.js
 !airports.js
 !places.js
+!firebaseAdmin.js
+!geminiClient.js
+!llmDataFilter.js
+!recommendationData.js
+!recommendationPrompt.js
+!recommendationRoute.js
 !data/
 !data/airports.json

@@ -2,21 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// A group's round photo, or the gradient group icon when it has none or the
+/// A group's round photo, or the group icon when it has none or the
 /// photo fails to load.
 class GroupAvatar extends StatelessWidget {
   const GroupAvatar({
     super.key,
     required this.photoUrl,
     required this.size,
-    this.glow = false,
   });
 
   final String? photoUrl;
   final double size;
-
-  /// Adds the soft accent shadow used on the group page header.
-  final bool glow;
 
   @override
   Widget build(BuildContext context) {
@@ -26,17 +22,8 @@ class GroupAvatar extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: AppColors.brandGradient,
+        color: AppColors.of(context).brand,
         shape: BoxShape.circle,
-        boxShadow: glow
-            ? [
-                BoxShadow(
-                  color: AppColors.accentStart.withValues(alpha: 0.35),
-                  blurRadius: 28,
-                  offset: const Offset(0, 8),
-                ),
-              ]
-            : null,
       ),
       clipBehavior: Clip.antiAlias,
       child: url == null || url.isEmpty
