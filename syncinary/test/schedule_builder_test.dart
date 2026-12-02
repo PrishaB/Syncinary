@@ -1,13 +1,20 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:syncinary/models/group.dart';
 import 'package:syncinary/models/schedule.dart';
 import 'package:syncinary/pages/itinerary_builder.dart';
 import 'package:syncinary/pages/schedule_builder_page.dart';
+import 'package:syncinary/services/recommendation_service.dart';
+import 'package:syncinary/services/recommendation_to_schedule.dart';
 import 'package:syncinary/services/schedule_service.dart';
 import 'package:syncinary/theme/app_theme.dart';
 
@@ -23,6 +30,29 @@ ScheduleService _service(FakeFirebaseFirestore firestore, {String uid = 'me-uid'
         signedIn: true,
       ),
     );
+
+/// Replaces [addItems] with [onAddItems] (a throw, or a held future).
+class _HookedService extends ScheduleService {
+  _HookedService(FirebaseFirestore firestore, String uid, this.onAddItems)
+      : super(
+          firestore: firestore,
+          auth: MockFirebaseAuth(
+            mockUser: MockUser(uid: uid, email: '$uid@syncinary.app', displayName: uid),
+            signedIn: true,
+          ),
+        );
+
+  final Future<void> Function(List<PendingScheduleItem>) onAddItems;
+
+  @override
+  Future<void> addItems(
+    String groupId,
+    List<PendingScheduleItem> items, {
+    required ScheduleItemStatus status,
+    required String sourceDestination,
+  }) =>
+      onAddItems(items);
+}
 
 /// 'me-uid' is the admin; Alex and Sam are regular members.
 Group _rolesGroup() => Group(
@@ -53,6 +83,67 @@ Group _nycGroup() => Group(
         GroupMember(id: 'me-uid', username: 'You', email: 'me@syncinary.app', role: GroupRole.admin),
       ],
     );
+
+/// A recommendations service that answers via [handler] and records calls.
+RecommendationService _advisor(
+  List<http.Request> requests,
+  Future<http.Response> Function() handler,
+) =>
+    RecommendationService(
+      client: MockClient((request) {
+        requests.add(request);
+        return handler();
+      }),
+      idTokenProvider: () async => null,
+    );
+
+http.Response _emptyPayload() => http.Response(
+    jsonEncode({'ok': false, 'error': 'empty_payload', 'message': 'nothing to recommend from'}),
+    422);
+
+http.Response _suggestions() => http.Response(
+    jsonEncode({
+      'ok': true,
+      'data': {
+        'summary': 'A beach getaway.',
+        'destinations': [
+          {
+            'id': 'd1',
+            'name': 'Miami',
+            'region': null,
+            'rationale': 'Matches your love of beaches.',
+            'matchedPreferences': [],
+            'estimatedCostPerPerson': {'amount': 450, 'currency': 'USD'},
+          },
+        ],
+        'activities': [],
+        'itinerary': [],
+        'assumptions': [],
+        'warnings': [],
+      },
+    }),
+    200);
+
+RecommendationService _stubAdvisor() => _advisor([], () async => _emptyPayload());
+
+Future<ScheduleService> _pumpPage(
+  WidgetTester tester, {
+  required RecommendationService advisor,
+  double width = 1000,
+  bool settle = true,
+  Future<void> Function(ScheduleService service)? seed,
+}) async {
+  tester.view.physicalSize = Size(width, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final service = _service(FakeFirebaseFirestore());
+  if (seed != null) await seed(service);
+  await tester.pumpWidget(makeTestableWidget(
+    ScheduleBuilderPage(group: _nycGroup(), service: service, recommendationService: advisor),
+  ));
+  settle ? await tester.pumpAndSettle() : await tester.pump();
+  return service;
+}
 
 /// Opens the add dialog for [button] ('Add Flight' etc.) and saves it.
 Future<void> _addViaDialog(WidgetTester tester, String button,
@@ -281,7 +372,8 @@ void main() {
         date: DateTime(2026, 5, 3), type: ScheduleItemType.activity, title: 'Arrive in NYC');
 
     await tester.pumpWidget(
-      makeTestableWidget(ScheduleBuilderPage(group: _nycGroup(), service: service)),
+      makeTestableWidget(ScheduleBuilderPage(
+          group: _nycGroup(), service: service, recommendationService: _stubAdvisor())),
     );
     await tester.pumpAndSettle();
 
@@ -352,7 +444,8 @@ void main() {
     final service = _service(firestore);
 
     await tester.pumpWidget(
-      makeTestableWidget(ScheduleBuilderPage(group: _nycGroup(), service: service)),
+      makeTestableWidget(ScheduleBuilderPage(
+          group: _nycGroup(), service: service, recommendationService: _stubAdvisor())),
     );
     await tester.pumpAndSettle();
 
@@ -392,7 +485,8 @@ void main() {
         date: DateTime(2026, 5, 3), type: ScheduleItemType.activity, title: 'Arrive in NYC');
 
     await tester.pumpWidget(
-      makeTestableWidget(ScheduleBuilderPage(group: _nycGroup(), service: service)),
+      makeTestableWidget(ScheduleBuilderPage(
+          group: _nycGroup(), service: service, recommendationService: _stubAdvisor())),
     );
     await tester.pumpAndSettle();
 
@@ -434,7 +528,8 @@ void main() {
     final group = _nycGroup()
       ..members.add(GroupMember(
           id: 'alex-uid', username: 'Alex', email: 'alex@syncinary.app', role: GroupRole.user));
-    await tester.pumpWidget(makeTestableWidget(ScheduleBuilderPage(group: group, service: service)));
+    await tester.pumpWidget(makeTestableWidget(ScheduleBuilderPage(
+        group: group, service: service, recommendationService: _stubAdvisor())));
     await tester.pumpAndSettle();
 
     expect(find.text('Added by you'), findsOneWidget);
@@ -451,7 +546,8 @@ void main() {
         date: DateTime(2026, 5, 4), type: ScheduleItemType.activity, title: 'Statue of Liberty');
 
     await tester.pumpWidget(
-      makeTestableWidget(ScheduleBuilderPage(group: _nycGroup(), service: service)),
+      makeTestableWidget(ScheduleBuilderPage(
+          group: _nycGroup(), service: service, recommendationService: _stubAdvisor())),
     );
     await tester.pumpAndSettle();
 
@@ -477,6 +573,7 @@ void main() {
     expect(find.text('No hotel added yet.'), findsOneWidget);
 
     // ── Removing the selected day falls back to the first remaining one ──
+    await tester.ensureVisible(find.byTooltip('Remove day'));
     await tester.tap(find.byTooltip('Remove day'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Remove').last);
@@ -492,11 +589,13 @@ void main() {
         date: DateTime(2026, 5, 3), type: ScheduleItemType.activity, title: 'Empire State Building');
 
     await tester.pumpWidget(
-      makeTestableWidget(ScheduleBuilderPage(group: _nycGroup(), service: service)),
+      makeTestableWidget(ScheduleBuilderPage(
+          group: _nycGroup(), service: service, recommendationService: _stubAdvisor())),
     );
     await tester.pumpAndSettle();
     expect(find.text('Empire State Building'), findsOneWidget);
 
+    await tester.ensureVisible(find.byTooltip('Remove day'));
     await tester.tap(find.byTooltip('Remove day'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Remove').last);
@@ -518,7 +617,8 @@ void main() {
         date: DateTime(2026, 5, 4), type: ScheduleItemType.activity, title: 'Statue of Liberty');
 
     await tester.pumpWidget(
-      makeTestableWidget(ScheduleBuilderPage(group: _nycGroup(), service: service)),
+      makeTestableWidget(ScheduleBuilderPage(
+          group: _nycGroup(), service: service, recommendationService: _stubAdvisor())),
     );
     await tester.pumpAndSettle();
 
@@ -549,7 +649,8 @@ void main() {
         status: ScheduleItemStatus.suggested);
 
     await tester.pumpWidget(
-        makeTestableWidget(ScheduleBuilderPage(group: _rolesGroup(), service: admin)));
+        makeTestableWidget(ScheduleBuilderPage(
+            group: _rolesGroup(), service: admin, recommendationService: _stubAdvisor())));
     await tester.pumpAndSettle();
 
     final dropdown = find.byKey(const ValueKey('day-plan-dropdown'));
@@ -582,14 +683,18 @@ void main() {
 
     // ── Member: leaves it (the rules wouldn't let them delete it anyway) ──
     await tester.pumpWidget(makeTestableWidget(
-        ScheduleBuilderPage(group: _rolesGroup(), service: _service(firestore, uid: 'alex-uid'))));
+        ScheduleBuilderPage(
+            group: _rolesGroup(),
+            service: _service(firestore, uid: 'alex-uid'),
+            recommendationService: _stubAdvisor())));
     await tester.pumpAndSettle();
     expect((await daysRef.get()).docs.map((d) => d.id), containsAll(['2026-05-03', '2027-01-04']));
 
     // ── Admin: cleans it up, keeps the day with an item ──
     await tester.pumpWidget(const SizedBox()); // dispose the member's page
     await tester.pumpWidget(
-        makeTestableWidget(ScheduleBuilderPage(group: _rolesGroup(), service: admin)));
+        makeTestableWidget(ScheduleBuilderPage(
+            group: _rolesGroup(), service: admin, recommendationService: _stubAdvisor())));
     await tester.pumpAndSettle();
     expect((await daysRef.get()).docs.map((d) => d.id), ['2026-05-03']);
   });
@@ -608,5 +713,329 @@ void main() {
 
     final days = await firestore.collection('groups').doc('nyc').collection('scheduleDays').get();
     expect(days.docs.map((d) => d.id), ['2026-05-04']);
+  });
+
+  group('AI Advisor panel', () {
+    for (final width in [500.0, 1280.0]) {
+      final layout = width < 1120 ? 'narrow' : 'wide';
+
+      testWidgets('shows suggestions for the page group ($layout)', (tester) async {
+        final requests = <http.Request>[];
+        await _pumpPage(tester,
+            advisor: _advisor(requests, () async => _suggestions()), width: width);
+
+        expect(requests.single.url.path, '/recommendations');
+        final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+        expect(body['groupId'], 'nyc');
+        expect(body['search'], isEmpty);
+        expect(find.textContaining('Coming soon'), findsNothing);
+        expect(find.text('Miami'), findsOneWidget);
+        expect(find.text('Matches your love of beaches.'), findsOneWidget);
+      });
+
+      testWidgets('empty_payload shows the empty state ($layout)', (tester) async {
+        await _pumpPage(tester, advisor: _stubAdvisor(), width: width);
+        expect(find.byKey(const Key('suggestions-empty')), findsOneWidget);
+      });
+
+      testWidgets('a failure shows an error that retry refetches ($layout)', (tester) async {
+        final requests = <http.Request>[];
+        await _pumpPage(tester,
+            advisor: _advisor(requests, () async => http.Response('boom', 502)), width: width);
+        expect(find.byKey(const Key('suggestions-error')), findsOneWidget);
+        expect(requests, hasLength(1));
+
+        final retry = find.byKey(const Key('suggestions-retry'));
+        await tester.ensureVisible(retry);
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+        expect(requests, hasLength(2));
+      });
+    }
+
+    testWidgets('loading does not block the rest of the page', (tester) async {
+      final pending = Completer<http.Response>();
+      await _pumpPage(tester, advisor: _advisor([], () => pending.future), settle: false);
+
+      expect(find.byKey(const Key('suggestions-loading')), findsOneWidget);
+      expect(find.text('Day Plan'), findsOneWidget);
+      expect(find.text('Add Activity'), findsOneWidget);
+
+      pending.complete(_suggestions());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('[104-1] the one initial request carries the scheduled items as travel results',
+        (tester) async {
+      final requests = <http.Request>[];
+      await _pumpPage(tester, advisor: _advisor(requests, () async => _suggestions()),
+          seed: (service) => service.addItem('nyc',
+              date: DateTime(2026, 5, 3),
+              type: ScheduleItemType.flight,
+              title: 'UA 500',
+              details: 'IND -> SFO'));
+
+      final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+      expect(body['travelResults'], [
+        {'type': 'flight', 'name': 'UA 500 (IND -> SFO)', 'departureTime': '2026-05-03'},
+      ]);
+    });
+
+    testWidgets('schedule changes refetch with the new items; layout changes do not',
+        (tester) async {
+      final requests = <http.Request>[];
+      final service = await _pumpPage(tester,
+          advisor: _advisor(requests, () async => _suggestions()));
+      expect(requests, hasLength(1));
+
+      await service.addItem('nyc',
+          date: DateTime(2026, 5, 3), type: ScheduleItemType.activity, title: 'Hike');
+      await tester.pumpAndSettle();
+      expect(find.text('Hike'), findsOneWidget);
+      expect(requests, hasLength(2));
+      final body = jsonDecode(requests.last.body) as Map<String, dynamic>;
+      expect(body['travelResults'], [
+        {'type': 'activity', 'name': 'Hike', 'departureTime': '2026-05-03'},
+      ]);
+
+      tester.view.physicalSize = const Size(500, 1600);
+      await tester.pumpAndSettle();
+      expect(find.text('Miami'), findsOneWidget);
+      expect(requests, hasLength(2));
+    });
+  });
+
+  group('[104-5] Add an AI recommendation to the itinerary', () {
+    /// Miami with a two-day plan: dated 2026-06-01/02, or undated.
+    http.Response itinerary({bool dated = true}) {
+      final body = jsonDecode(_suggestions().body) as Map<String, dynamic>;
+      final data = body['data'] as Map<String, dynamic>;
+      Map<String, dynamic> activity(String id, String name) => {
+            'id': id,
+            'destinationId': 'd1',
+            'name': name,
+            'category': 'outdoors',
+            'description': '$name for the group.',
+            'estimatedCostPerPerson': {'amount': 20, 'currency': 'USD'},
+            'durationHours': 2,
+          };
+      Map<String, dynamic> day(int n, String id, String title) => {
+            'day': n,
+            'date': dated ? '2026-06-0$n' : null,
+            'destinationId': 'd1',
+            'items': [
+              {'timeOfDay': 'morning', 'activityId': id, 'title': title, 'notes': null},
+            ],
+          };
+      data['activities'] = [activity('a1', 'Beach walk'), activity('a2', 'Art Deco tour')];
+      data['itinerary'] = [day(1, 'a1', 'Beach walk'), day(2, 'a2', 'Art Deco tour')];
+      return http.Response(jsonEncode(body), 200);
+    }
+
+    late FakeFirebaseFirestore firestore;
+
+    Future<void> pump(
+      WidgetTester tester, {
+      List<http.Request>? requests,
+      String uid = 'me-uid',
+      bool dated = true,
+      ScheduleService Function(FakeFirebaseFirestore, String uid)? makeService,
+      Future<void> Function(ScheduleService admin)? seed,
+    }) async {
+      tester.view.physicalSize = const Size(1000, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      firestore = FakeFirebaseFirestore();
+      if (seed != null) await seed(_service(firestore));
+      final service = (makeService ?? (f, u) => _service(f, uid: u))(firestore, uid);
+      await tester.pumpWidget(makeTestableWidget(ScheduleBuilderPage(
+        group: _rolesGroup(),
+        service: service,
+        recommendationService: _advisor(requests ?? [], () async => itinerary(dated: dated)),
+      )));
+      await tester.pumpAndSettle();
+    }
+
+    final addButton = find.byKey(const ValueKey('add-to-itinerary-d1'));
+    // The button's spinner animates for as long as a dialog is open, so
+    // pumpAndSettle would never return there.
+    Future<void> pumpDialog(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    Future<void> tapAdd(WidgetTester tester) async {
+      await tester.ensureVisible(addButton);
+      await tester.tap(addButton);
+      await pumpDialog(tester);
+    }
+
+    Future<List<Map<String, dynamic>>> stored() async =>
+        (await _itemsRef(firestore).get()).docs.map((d) => d.data()).toList();
+
+    Future<void> seedDuplicate(ScheduleService admin) => admin.addItem('nyc',
+        date: DateTime(2026, 6, 1), type: ScheduleItemType.activity, title: 'Beach walk');
+
+    testWidgets('an admin previews, confirms, and the plan lands approved in the Day Plan',
+        (tester) async {
+      await pump(tester);
+      expect(find.text('Add to itinerary'), findsOneWidget);
+
+      await tapAdd(tester);
+      expect(find.text('Add 2 items?'), findsOneWidget);
+      expect(find.text('• Beach walk'), findsOneWidget);
+      expect(find.text('• Art Deco tour'), findsOneWidget);
+      expect(find.text('Monday, June 1st'), findsOneWidget);
+
+      await tester.tap(find.text('Add 2 items'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Added 2 items to the itinerary'), findsOneWidget);
+      expect(_dayPlanCard('Beach walk'), findsOneWidget);
+      final docs = await stored();
+      expect(docs.map((d) => d['status']).toSet(), {'approved'});
+      expect(docs.map((d) => d['source']).toSet(), {'ai'});
+      expect(docs.map((d) => d['sourceDestination']).toSet(), {'Miami'});
+    });
+
+    testWidgets('a member suggests: labels say Suggest and the items await approval',
+        (tester) async {
+      await pump(tester, uid: 'alex-uid');
+      expect(find.text('Suggest for itinerary'), findsOneWidget);
+
+      await tapAdd(tester);
+      expect(find.text('Suggest 2 items?'), findsOneWidget);
+      await tester.tap(find.text('Suggest 2 items'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Suggested 2 items for admin approval'), findsOneWidget);
+      expect(_suggestionCard('Beach walk'), findsOneWidget);
+      expect(_dayPlanCard('Beach walk'), findsNothing);
+      expect((await stored()).map((d) => d['status']).toSet(), {'suggested'});
+    });
+
+    testWidgets('cancelling the preview writes nothing', (tester) async {
+      await pump(tester);
+      await tapAdd(tester);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(await stored(), isEmpty);
+      expect(tester.widget<OutlinedButton>(addButton).onPressed, isNotNull);
+    });
+
+    testWidgets('a duplicate is skipped and reported; once all are in the button is disabled',
+        (tester) async {
+      await pump(tester, seed: seedDuplicate);
+      await tapAdd(tester);
+      expect(find.text('Add 1 item?'), findsOneWidget);
+      expect(find.text('1 already in the itinerary will be skipped.'), findsOneWidget);
+
+      await tester.tap(find.text('Add 1 item'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Added 1 item to the itinerary (1 skipped as duplicates)'), findsOneWidget);
+      expect(await stored(), hasLength(2));
+      expect(find.text('Already in itinerary'), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(addButton).onPressed, isNull);
+    });
+
+    testWidgets('an undated plan with no schedule asks for a start date', (tester) async {
+      await pump(tester, dated: false);
+      await tapAdd(tester);
+      expect(find.text('When does this plan start?'), findsOneWidget);
+
+      await tester.tap(find.text('OK'));
+      await pumpDialog(tester);
+      await tester.tap(find.text('Add 2 items'));
+      await tester.pumpAndSettle();
+
+      final now = DateTime.now();
+      expect((await stored()).map((d) => d['day']).toSet(), {
+        scheduleDayKey(DateTime(now.year, now.month, now.day)),
+        scheduleDayKey(DateTime(now.year, now.month, now.day + 1)),
+      });
+    });
+
+    testWidgets('cancelling the start-date picker writes nothing', (tester) async {
+      await pump(tester, dated: false);
+      await tapAdd(tester);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Add 2 items?'), findsNothing);
+      expect(await stored(), isEmpty);
+    });
+
+    testWidgets('an undated plan counts from the first day on the schedule, with no prompt',
+        (tester) async {
+      await pump(tester,
+          dated: false,
+          seed: (admin) => admin.addItem('nyc',
+              date: DateTime(2026, 7, 10), type: ScheduleItemType.activity, title: 'Hike'));
+      await tapAdd(tester);
+      expect(find.text('When does this plan start?'), findsNothing);
+      await tester.tap(find.text('Add 2 items'));
+      await tester.pumpAndSettle();
+
+      expect((await stored()).map((d) => d['day']).toSet(), {'2026-07-10', '2026-07-11'});
+    });
+
+    testWidgets('adding a plan does not re-request suggestions', (tester) async {
+      final requests = <http.Request>[];
+      await pump(tester, requests: requests);
+      expect(requests, hasLength(1));
+
+      await tapAdd(tester);
+      await tester.tap(find.text('Add 2 items'));
+      await tester.pumpAndSettle();
+
+      expect(requests, hasLength(1));
+      expect(find.text('Miami'), findsOneWidget);
+    });
+
+    testWidgets('a failed write shows a generic error and re-enables the button', (tester) async {
+      await pump(tester,
+          makeService: (f, u) => _HookedService(f, u, (_) => throw StateError('secret detail')));
+      await tapAdd(tester);
+      await tester.tap(find.text('Add 2 items'));
+      await tester.pumpAndSettle();
+
+      expect(find.text("Couldn't add the plan. Try again."), findsOneWidget);
+      expect(find.textContaining('secret detail'), findsNothing);
+      expect(tester.widget<OutlinedButton>(addButton).onPressed, isNotNull);
+    });
+
+    testWidgets('the button shows a spinner and is disabled while the write is pending',
+        (tester) async {
+      final gate = Completer<void>();
+      await pump(tester, makeService: (f, u) => _HookedService(f, u, (_) => gate.future));
+      await tapAdd(tester);
+      await tester.tap(find.text('Add 2 items'));
+      await tester.pump();
+
+      expect(tester.widget<OutlinedButton>(addButton).onPressed, isNull);
+      expect(find.descendant(of: addButton, matching: find.byType(CircularProgressIndicator)),
+          findsOneWidget);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+    });
+  });
+
+  test('scheduleItemsAsTravelResults orders by day and omits empty details', () {
+    ScheduleItem item(String day, ScheduleItemType type, String title, [String details = '']) =>
+        ScheduleItem(id: title, day: day, type: type, title: title, details: details);
+
+    expect(
+      scheduleItemsAsTravelResults([
+        item('2026-05-04', ScheduleItemType.hotel, 'Hilton', 'Downtown'),
+        item('2026-05-03', ScheduleItemType.activity, 'Hike'),
+      ]),
+      [
+        {'type': 'activity', 'name': 'Hike', 'departureTime': '2026-05-03'},
+        {'type': 'hotel', 'name': 'Hilton (Downtown)', 'departureTime': '2026-05-04'},
+      ],
+    );
   });
 }

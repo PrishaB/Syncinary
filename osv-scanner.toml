@@ -5,3 +5,8 @@
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2027-02-01T00:00:00Z
 reason = "minimatch 3.1.5 is dev-only (via eslint), never shipped, gets no untrusted patterns, and lacks the vulnerable firstPhasePreProcess code. No eslint release uses minimatch >= 11.0.1 yet; remove once one does."
+
+[[IgnoredVulns]]
+id = "GHSA-ghv9-86vm-4v8m"
+ignoreUntil = 2026-12-15T00:00:00Z
+reason = "cross-spawn 7.0.6 is dev-only (via eslint) and never passed untrusted arguments; the bug needs untrusted args to a .bat/.cmd on Windows, and CI runs on Linux. The only fix (7.1.0) was published 2026-11-28 alongside 7.1.1/7.1.2/8.0.0 within hours, so we wait for it to age two weeks before taking it; bump and remove this entry by the expiry."

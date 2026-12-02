@@ -155,7 +155,7 @@ class _ExpenseSplitEditorState extends State<ExpenseSplitEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Split this expense', style: AppTextStyles.body),
+        Text('Split this expense', style: AppTextStyles.of(context).body),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -175,7 +175,10 @@ class _ExpenseSplitEditorState extends State<ExpenseSplitEditor> {
         ),
         if (_choice == _SplitChoice.evenly) ...[
           const SizedBox(height: 10),
-          Text('Choose who shares this expense.', style: AppTextStyles.caption),
+          Text(
+            'Choose who shares this expense.',
+            style: AppTextStyles.of(context).caption,
+          ),
           const SizedBox(height: 6),
           Wrap(
             spacing: 6,
@@ -208,7 +211,7 @@ class _ExpenseSplitEditorState extends State<ExpenseSplitEditor> {
           Text(
             'The last unedited share fills automatically to total 100%. '
             'Use 0% to leave someone out.',
-            style: AppTextStyles.caption,
+            style: AppTextStyles.of(context).caption,
           ),
           const SizedBox(height: 12),
           for (final member in widget.members)
@@ -220,14 +223,17 @@ class _ExpenseSplitEditorState extends State<ExpenseSplitEditor> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(member.username, style: AppTextStyles.body),
+                        Text(
+                          member.username,
+                          style: AppTextStyles.of(context).body,
+                        ),
                         Text(
                           amounts.containsKey(member.id)
                               ? '\$${amounts[member.id]!.toStringAsFixed(2)}'
                               : '—',
                           key: ValueKey('split_amount_${member.id}'),
-                          style: AppTextStyles.caption.copyWith(
-                            color: AppColors.textSecondary,
+                          style: AppTextStyles.of(context).caption.copyWith(
+                            color: AppColors.of(context).textSecondary,
                           ),
                         ),
                       ],
@@ -243,9 +249,12 @@ class _ExpenseSplitEditorState extends State<ExpenseSplitEditor> {
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
-                      style: AppTextStyles.body,
-                      decoration: AppDecorations.inputDecoration(label: 'Share')
-                          .copyWith(
+                      style: AppTextStyles.of(context).body,
+                      decoration:
+                          AppDecorations.inputDecoration(
+                            context,
+                            label: 'Share',
+                          ).copyWith(
                             suffixText: '%',
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 12,
@@ -260,8 +269,10 @@ class _ExpenseSplitEditorState extends State<ExpenseSplitEditor> {
             ),
           Text(
             'Assigned: ${total?.toStringAsFixed(2) ?? '0.00'}% / 100%',
-            style: AppTextStyles.body.copyWith(
-              color: error == null ? AppColors.success : AppColors.warning,
+            style: AppTextStyles.of(context).body.copyWith(
+              color: error == null
+                  ? AppColors.of(context).success
+                  : AppColors.of(context).warning,
             ),
           ),
         ],
@@ -269,7 +280,9 @@ class _ExpenseSplitEditorState extends State<ExpenseSplitEditor> {
           const SizedBox(height: 8),
           Text(
             error,
-            style: AppTextStyles.caption.copyWith(color: AppColors.error),
+            style: AppTextStyles.of(
+              context,
+            ).caption.copyWith(color: AppColors.of(context).error),
           ),
         ],
       ],

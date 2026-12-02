@@ -1,111 +1,120 @@
 import 'package:flutter/material.dart';
 
-/// ─────────────────────────────────────────────────────────
-/// Syncinary Design System — "Midnight Voyage"
-/// A premium dark-mode palette inspired by dusk skies
-/// and ocean-blue accents for a modern travel app.
-/// ─────────────────────────────────────────────────────────
-
+/// Syncinary's Midnight Voyage palette and its daylight counterpart.
+/// Resolve through the widget context so existing routes rebuild on a change.
 class AppColors {
-  AppColors._();
+  const AppColors._(this.brightness);
 
-  // ── Core palette ──────────────────────────────────────
-  static const Color background      = Color(0xFF0F1123);   // deep navy
-  static const Color surface         = Color(0xFF1A1D36);   // card / panel
-  static const Color surfaceLight    = Color(0xFF242849);   // elevated surface
-  static const Color border          = Color(0xFF2E3358);   // subtle borders
+  final Brightness brightness;
+  bool get _dark => brightness == Brightness.dark;
 
-  // ── Brand accent (gradient endpoints) ─────────────────
-  static const Color accentStart     = Color(0xFF6C63FF);   // vivid indigo
-  static const Color accentEnd       = Color(0xFF3DD6F5);   // cyan
-  static const Color accentMid       = Color(0xFF8B5CF6);   // purple mid-tone
+  static const dark = AppColors._(Brightness.dark);
+  static const light = AppColors._(Brightness.light);
 
-  // ── Semantic ──────────────────────────────────────────
-  static const Color success         = Color(0xFF22C55E);
-  static const Color warning         = Color(0xFFFBBF24);
-  static const Color error           = Color(0xFFEF4444);
+  static AppColors of(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? dark : light;
 
-  // ── Text ──────────────────────────────────────────────
-  static const Color textPrimary     = Color(0xFFF0F0FF);
-  static const Color textSecondary   = Color(0xFF9CA3C5);
-  static const Color textMuted       = Color(0xFF5C6299);
+  Color get background =>
+      _dark ? const Color(0xFF101622) : const Color(0xFFF1F4F8);
+  Color get surface =>
+      _dark ? const Color(0xFF192231) : const Color(0xFFFFFFFF);
+  Color get surfaceLight =>
+      _dark ? const Color(0xFF222E40) : const Color(0xFFE4EBF3);
+  Color get border => _dark ? const Color(0xFF354359) : const Color(0xFFC0CBD9);
+  // Interactive outlines need more contrast than decorative card dividers.
+  Color get controlBorder =>
+      _dark ? const Color(0xFF6D819E) : const Color(0xFF6D7E94);
 
-  // ── Misc ──────────────────────────────────────────────
-  static const Color shimmer         = Color(0x1AFFFFFF);   // 10 % white
-  static const Color shadow          = Color(0x40000000);   // 25 % black
+  /// Solid brand fill, paired with white text and icons in both appearances.
+  Color get brand => _dark ? const Color(0xFF4059B5) : const Color(0xFF3159A7);
 
-  /// Branded gradient used on buttons, app-bars, etc.
-  static const LinearGradient brandGradient = LinearGradient(
-    colors: [accentStart, accentEnd],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-  );
+  Color get accentStart =>
+      _dark ? const Color(0xFF95B1FF) : const Color(0xFF3159A7);
+  Color get accentEnd =>
+      _dark ? const Color(0xFFACC5FF) : const Color(0xFF25477F);
+  Color get accentMid => accentStart;
 
-  /// Subtle background gradient for scaffolds.
-  static const LinearGradient backgroundGradient = LinearGradient(
-    colors: [Color(0xFF0F1123), Color(0xFF161938)],
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-  );
+  Color get success =>
+      _dark ? const Color(0xFF75D6AE) : const Color(0xFF1D6A4F);
+  Color get warning =>
+      _dark ? const Color(0xFFEFC475) : const Color(0xFF7C4F00);
+  Color get error => _dark ? const Color(0xFFFF949B) : const Color(0xFFAD283B);
+
+  Color get textPrimary =>
+      _dark ? const Color(0xFFF2F5FA) : const Color(0xFF101622);
+  Color get textSecondary =>
+      _dark ? const Color(0xFFB9C5D6) : const Color(0xFF33445B);
+  Color get textMuted =>
+      _dark ? const Color(0xFF9CAEC5) : const Color(0xFF4B5E77);
+  Color get shimmer =>
+      _dark ? const Color(0x1AFFFFFF) : const Color(0x0D101622);
+  Color get shadow => _dark ? const Color(0x40000000) : const Color(0x14101622);
 }
 
 // ─────────────────────────────────────────────────────────
 // Text styles
 // ─────────────────────────────────────────────────────────
 class AppTextStyles {
-  AppTextStyles._();
+  const AppTextStyles._(this._colors);
+
+  final AppColors _colors;
+
+  static AppTextStyles of(BuildContext context) =>
+      AppTextStyles._(AppColors.of(context));
 
   static const String _fontFamily = 'Roboto'; // ships with Flutter
 
-  static const TextStyle headline = TextStyle(
+  TextStyle get headline => TextStyle(
     fontFamily: _fontFamily,
     fontSize: 28,
     fontWeight: FontWeight.w700,
-    color: AppColors.textPrimary,
+    color: _colors.textPrimary,
     letterSpacing: -0.5,
   );
 
-  static const TextStyle title = TextStyle(
+  TextStyle get title => TextStyle(
     fontFamily: _fontFamily,
     fontSize: 20,
     fontWeight: FontWeight.w600,
-    color: AppColors.textPrimary,
+    color: _colors.textPrimary,
   );
 
-  static const TextStyle subtitle = TextStyle(
+  TextStyle get subtitle => TextStyle(
     fontFamily: _fontFamily,
     fontSize: 16,
     fontWeight: FontWeight.w500,
-    color: AppColors.textSecondary,
+    color: _colors.textSecondary,
   );
 
-  static const TextStyle body = TextStyle(
+  TextStyle get body => TextStyle(
     fontFamily: _fontFamily,
     fontSize: 14,
+    height: 1.5,
     fontWeight: FontWeight.w400,
-    color: AppColors.textPrimary,
+    color: _colors.textPrimary,
   );
 
-  static const TextStyle caption = TextStyle(
+  TextStyle get caption => TextStyle(
     fontFamily: _fontFamily,
     fontSize: 12,
+    height: 1.4,
     fontWeight: FontWeight.w400,
-    color: AppColors.textMuted,
+    color: _colors.textMuted,
   );
 
-  static const TextStyle button = TextStyle(
+  TextStyle get button => TextStyle(
     fontFamily: _fontFamily,
     fontSize: 16,
     fontWeight: FontWeight.w600,
-    color: AppColors.textPrimary,
+    color: _colors.textPrimary,
     letterSpacing: 0.5,
   );
 
-  static const TextStyle navLabel = TextStyle(
+  TextStyle get navLabel => TextStyle(
     fontFamily: _fontFamily,
     fontSize: 13,
     fontWeight: FontWeight.w600,
-    color: AppColors.textSecondary,
+    color: _colors.textSecondary,
   );
 }
 
@@ -115,82 +124,29 @@ class AppTextStyles {
 class AppDecorations {
   AppDecorations._();
 
-  /// Glassmorphic card surface.
-  static BoxDecoration glassCard({double radius = 16}) => BoxDecoration(
-    color: AppColors.surface.withValues(alpha: 0.85),
-    borderRadius: BorderRadius.circular(radius),
-    border: Border.all(color: AppColors.border, width: 1),
-    boxShadow: const [
-      BoxShadow(color: AppColors.shadow, blurRadius: 24, offset: Offset(0, 8)),
-    ],
-  );
+  /// Solid card surface with a subtle border.
+  static BoxDecoration glassCard(BuildContext context, {double radius = 16}) =>
+      BoxDecoration(
+        color: AppColors.of(context).surface,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: AppColors.of(context).border, width: 1),
+      );
 
-  /// Input field decoration (consistent across all text fields).
-  static InputDecoration inputDecoration({
+  /// Field states and spacing come from the shared Material theme.
+  static InputDecoration inputDecoration(
+    BuildContext context, {
     required String label,
     IconData? prefixIcon,
     IconData? suffixIcon,
-  }) =>
-      InputDecoration(
-        labelText: label,
-        labelStyle: AppTextStyles.caption.copyWith(color: AppColors.textMuted),
-        floatingLabelStyle: AppTextStyles.caption.copyWith(color: AppColors.accentEnd),
-        prefixIcon: prefixIcon != null
-            ? Icon(prefixIcon, color: AppColors.accentEnd, size: 20)
-            : null,
-        suffixIcon: suffixIcon != null
-            ? Icon(suffixIcon, color: AppColors.textMuted, size: 20)
-            : null,
-        filled: true,
-        fillColor: AppColors.surfaceLight,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.border, width: 1),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.accentEnd, width: 1.5),
-        ),
-      );
-
-  /// Primary gradient button style.
-  static ButtonStyle primaryButton = ButtonStyle(
-    padding: WidgetStateProperty.all(
-      const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-    ),
-    shape: WidgetStateProperty.all(
-      RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-    ),
-    elevation: WidgetStateProperty.all(0),
-    backgroundColor: WidgetStateProperty.all(Colors.transparent),
-    foregroundColor: WidgetStateProperty.all(AppColors.textPrimary),
-    textStyle: WidgetStateProperty.all(AppTextStyles.button),
-  );
-
-  /// Secondary (outline) button style.
-  static ButtonStyle secondaryButton = ButtonStyle(
-    padding: WidgetStateProperty.all(
-      const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-    ),
-    shape: WidgetStateProperty.all(
-      RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppColors.border),
-      ),
-    ),
-    elevation: WidgetStateProperty.all(0),
-    backgroundColor: WidgetStateProperty.all(Colors.transparent),
-    foregroundColor: WidgetStateProperty.all(AppColors.textSecondary),
-    textStyle: WidgetStateProperty.all(AppTextStyles.button),
+  }) => InputDecoration(
+    labelText: label,
+    prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: 20),
+    suffixIcon: suffixIcon == null ? null : Icon(suffixIcon, size: 20),
   );
 }
 
-// ─────────────────────────────────────────────────────────
-// Helper widget: Gradient-filled button
-// ─────────────────────────────────────────────────────────
-class GradientButton extends StatelessWidget {
-  const GradientButton({
+class PrimaryButton extends StatelessWidget {
+  const PrimaryButton({
     super.key,
     required this.onPressed,
     required this.label,
@@ -205,183 +161,201 @@ class GradientButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
-      decoration: BoxDecoration(
-        gradient: onPressed != null ? AppColors.brandGradient : null,
-        color: onPressed == null ? AppColors.surfaceLight : null,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: onPressed != null
-            ? [
-                BoxShadow(
-                  color: AppColors.accentStart.withValues(alpha: 0.35),
-                  blurRadius: 20,
-                  offset: const Offset(0, 6),
-                ),
-              ]
-            : null,
+    final enabled = onPressed != null && !isLoading;
+    final colors = AppColors.of(context);
+    return ElevatedButton(
+      onPressed: enabled ? onPressed : null,
+      style: ElevatedButton.styleFrom(
+        backgroundColor: colors.brand,
+        disabledBackgroundColor: isLoading ? colors.brand : colors.surfaceLight,
+        foregroundColor: Colors.white,
+        disabledForegroundColor: colors.textMuted,
+        shadowColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
       ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onPressed,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-            child: isLoading
-                ? const SizedBox(
-                    height: 22,
-                    child: _ThreeDotsLoading(),
-                  )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (icon != null) ...[
-                        Icon(icon, color: AppColors.textPrimary, size: 20),
-                        const SizedBox(width: 10),
-                      ],
-                      Flexible(
-                        child: Text(
-                          label,
-                          style: AppTextStyles.button,
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ],
-                  ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────
-// Animated three-dot loading indicator
-// ─────────────────────────────────────────────────────────
-class _ThreeDotsLoading extends StatefulWidget {
-  const _ThreeDotsLoading();
-
-  @override
-  State<_ThreeDotsLoading> createState() => _ThreeDotsLoadingState();
-}
-
-class _ThreeDotsLoadingState extends State<_ThreeDotsLoading>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (_, _) {
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(3, (index) {
-            // Stagger each dot by ~0.2 of the animation cycle
-            final delay = index * 0.2;
-            final t = (_controller.value - delay) % 1.0;
-            // Bounce: scale up then back down in the first half of each dot's cycle
-            final scale = t < 0.5
-                ? 0.5 + (t * 2.0) * 0.5   // 0.5 → 1.0
-                : 0.5 + ((1.0 - t) * 2.0) * 0.5; // 1.0 → 0.5
-            final opacity = scale; // tie opacity to scale for a pulsing effect
-
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 3),
-              child: Opacity(
-                opacity: opacity.clamp(0.3, 1.0),
-                child: Transform.scale(
-                  scale: scale,
-                  child: Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: AppColors.textPrimary,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ),
+      child: isLoading
+          ? const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+                semanticsLabel: 'Loading',
               ),
-            );
-          }),
-        );
-      },
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 20),
+                  const SizedBox(width: 10),
+                ],
+                Flexible(child: Text(label, textAlign: TextAlign.center)),
+              ],
+            ),
     );
   }
 }
 
-// ─────────────────────────────────────────────────────────
-// MaterialApp ThemeData (plug into main.dart)
-// ─────────────────────────────────────────────────────────
-ThemeData buildAppTheme() {
+ThemeData buildAppTheme({Brightness brightness = Brightness.dark}) {
+  final colors = brightness == Brightness.dark
+      ? AppColors.dark
+      : AppColors.light;
+  final textStyles = AppTextStyles._(colors);
+  final onAccent = brightness == Brightness.dark
+      ? colors.background
+      : Colors.white;
+  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
+  OutlineInputBorder inputBorder(Color color, [double width = 1]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: color, width: width),
+      );
+  final scheme = ColorScheme.fromSeed(
+    seedColor: colors.accentStart,
+    brightness: brightness,
+    primary: colors.accentStart,
+    onPrimary: onAccent,
+    primaryContainer: colors.surfaceLight,
+    onPrimaryContainer: colors.textPrimary,
+    secondary: colors.accentEnd,
+    onSecondary: onAccent,
+    secondaryContainer: colors.surfaceLight,
+    onSecondaryContainer: colors.textPrimary,
+    surface: colors.surface,
+    onSurface: colors.textPrimary,
+    onSurfaceVariant: colors.textSecondary,
+    surfaceContainerHighest: colors.surfaceLight,
+    outline: colors.controlBorder,
+    outlineVariant: colors.border,
+    error: colors.error,
+    onError: onAccent,
+  );
+  final buttonStyle = ElevatedButton.styleFrom(
+    minimumSize: const Size(48, 48),
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+    shape: shape,
+    elevation: 0,
+    textStyle: textStyles.button,
+    foregroundColor: onAccent,
+    backgroundColor: colors.accentStart,
+    disabledBackgroundColor: colors.surfaceLight,
+    disabledForegroundColor: colors.textMuted,
+  );
   return ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
-    scaffoldBackgroundColor: AppColors.background,
-    colorScheme: ColorScheme.dark(
-      primary: AppColors.accentStart,
-      secondary: AppColors.accentEnd,
-      surface: AppColors.surface,
-      error: AppColors.error,
-    ),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: Colors.transparent,
+    brightness: brightness,
+    scaffoldBackgroundColor: colors.background,
+    colorScheme: scheme,
+    appBarTheme: AppBarTheme(
+      backgroundColor: colors.background,
+      foregroundColor: colors.textPrimary,
+      surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      centerTitle: true,
-      titleTextStyle: AppTextStyles.title,
-      iconTheme: IconThemeData(color: AppColors.textMuted),
+      centerTitle: false,
+      titleTextStyle: textStyles.title,
+      iconTheme: IconThemeData(color: colors.textSecondary),
     ),
     cardTheme: CardThemeData(
-      color: AppColors.surface,
+      color: colors.surface,
+      surfaceTintColor: Colors.transparent,
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: colors.border),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: AppColors.surfaceLight,
-      labelStyle: AppTextStyles.caption,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppColors.border),
+      fillColor: colors.surfaceLight,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      labelStyle: TextStyle(color: colors.textSecondary, fontSize: 14),
+      hintStyle: TextStyle(color: colors.textMuted, fontSize: 14),
+      floatingLabelStyle: TextStyle(color: colors.accentEnd),
+      prefixIconColor: colors.textSecondary,
+      suffixIconColor: colors.textSecondary,
+      errorMaxLines: 3,
+      border: inputBorder(colors.controlBorder),
+      enabledBorder: inputBorder(colors.controlBorder),
+      disabledBorder: inputBorder(colors.border),
+      focusedBorder: inputBorder(colors.accentStart, 2),
+      errorBorder: inputBorder(colors.error),
+      focusedErrorBorder: inputBorder(colors.error, 2),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(style: buttonStyle),
+    filledButtonTheme: FilledButtonThemeData(style: buttonStyle),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        foregroundColor: colors.textPrimary,
+        side: BorderSide(color: colors.controlBorder),
+        shape: shape,
+        textStyle: textStyles.button,
       ),
     ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        foregroundColor: colors.accentEnd,
+        shape: shape,
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      constraints: const BoxConstraints(maxWidth: 520),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      titleTextStyle: textStyles.title,
+      contentTextStyle: textStyles.body,
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      constraints: BoxConstraints(maxWidth: 640),
+      showDragHandle: true,
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: colors.surfaceLight,
+      contentTextStyle: textStyles.body,
+      actionTextColor: colors.accentEnd,
+      shape: shape,
+    ),
+    dividerTheme: DividerThemeData(color: colors.border, thickness: 1),
+    chipTheme: ChipThemeData(
+      backgroundColor: colors.surfaceLight,
+      selectedColor: colors.accentStart.withValues(alpha: 0.18),
+      labelStyle: textStyles.body,
+      side: BorderSide(color: colors.controlBorder),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    ),
     datePickerTheme: DatePickerThemeData(
-      backgroundColor: AppColors.surface,
-      headerBackgroundColor: AppColors.surfaceLight,
-      headerForegroundColor: AppColors.textPrimary,
-      dayForegroundColor: WidgetStateProperty.all(AppColors.textPrimary),
-      todayForegroundColor: WidgetStateProperty.all(AppColors.accentEnd),
-      todayBorder: const BorderSide(color: AppColors.accentEnd),
+      backgroundColor: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      headerBackgroundColor: colors.surfaceLight,
+      headerForegroundColor: colors.textPrimary,
+      todayForegroundColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return colors.textPrimary.withValues(alpha: 0.38);
+        }
+        return states.contains(WidgetState.selected)
+            ? scheme.onPrimary
+            : colors.accentEnd;
+      }),
+      todayBorder: BorderSide(color: colors.accentEnd),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
-    textTheme: const TextTheme(
-      headlineLarge: AppTextStyles.headline,
-      titleLarge: AppTextStyles.title,
-      titleMedium: AppTextStyles.subtitle,
-      bodyMedium: AppTextStyles.body,
-      labelSmall: AppTextStyles.caption,
-    ),
+    textTheme: ThemeData(brightness: brightness).textTheme
+        .apply(bodyColor: colors.textPrimary, displayColor: colors.textPrimary)
+        .copyWith(
+          headlineLarge: textStyles.headline,
+          titleLarge: textStyles.title,
+          titleMedium: textStyles.subtitle,
+          bodyMedium: textStyles.body,
+          bodySmall: textStyles.caption,
+          labelSmall: textStyles.caption,
+        ),
   );
 }
