@@ -104,6 +104,37 @@ const pickDateRange = (raw) => pickAllowed(raw, DATE_RANGE_FIELD_TYPES);
 const pickSearch = (raw) => pickAllowed(raw, SEARCH_FIELD_TYPES);
 const pickTravelResult = (raw) => pickAllowed(raw, TRAVEL_RESULT_FIELD_TYPES);
 
+const names = (list, field = 'name') =>
+  (Array.isArray(list) ? list : [])
+    .map((entry) => sanitizeString(isPlainObject(entry) ? entry[field] : undefined))
+    .filter(Boolean)
+    .slice(0, MAX_ARRAY_ITEMS);
+
+/**
+ * Compact summary of the group's last recommendation (names and titles only) so
+ * a refresh can avoid repeating it. Returns `undefined` when there's nothing to send.
+ */
+function pickPreviousRecommendation(raw, groupId) {
+  if (!isPlainObject(raw) || raw.groupId !== groupId || !isPlainObject(raw.data)) return undefined;
+  const { destinations, activities, itinerary } = raw.data;
+  const items = (Array.isArray(itinerary) ? itinerary : [])
+    .filter(isPlainObject)
+    .flatMap((day) =>
+      (Array.isArray(day.items) ? day.items : []).filter(isPlainObject).map((item) => ({
+        day: sanitizeNumber(day.day),
+        timeOfDay: sanitizeString(item.timeOfDay),
+        title: sanitizeString(item.title),
+      }))
+    )
+    .filter((item) => item.title)
+    .map((item) => Object.fromEntries(Object.entries(item).filter(([, value]) => value !== undefined)))
+    .slice(0, MAX_ARRAY_ITEMS);
+
+  const summary = { destinations: names(destinations), activities: names(activities), items };
+  for (const key of Object.keys(summary)) if (summary[key].length === 0) delete summary[key];
+  return Object.keys(summary).length > 0 ? summary : undefined;
+}
+
 /**
  * @param {{requestingUserId: string, groupId: string, currentSearch?: object}} requestContext
  * @param {{
@@ -111,6 +142,7 @@ const pickTravelResult = (raw) => pickAllowed(raw, TRAVEL_RESULT_FIELD_TYPES);
  *   groups?: Record<string, {memberIds?: string[], sharedPreferences?: object, budget?: object, availableDates?: object}>,
  *   previousSearches?: Array<{groupId?: string} & object>,
  *   travelResults?: Array<{groupId?: string} & object>,
+ *   previousRecommendation?: {groupId?: string, data?: object},
  * }} rawData
  * @returns {{allowed: true, payload: object} | {allowed: false, reason: string}}
  */
@@ -172,10 +204,19 @@ function buildRecommendationPayload(requestContext, rawData) {
   // Only present when given, so callers without a current search get the same payload as before.
   if (Object.keys(currentSearch).length > 0) payload.currentSearch = currentSearch;
 
+  // Unlike the sections above, an oversized one is dropped rather than failing
+  // the request: a long previous plan shouldn't break Refresh.
+  const previousRecommendation = pickPreviousRecommendation(rawData.previousRecommendation, groupId);
+  const overCap = () => Buffer.byteLength(JSON.stringify(payload), 'utf8') > MAX_PAYLOAD_BYTES;
+  if (previousRecommendation) {
+    payload.previousRecommendation = previousRecommendation;
+    if (overCap()) delete payload.previousRecommendation;
+  }
+
   // Defense in depth on top of the per-field caps above: even fully-capped
   // fields can add up across enough members/searches/results, so refuse to
   // hand Gemini an oversized request rather than let it grow unbounded.
-  if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > MAX_PAYLOAD_BYTES) {
+  if (overCap()) {
     return { allowed: false, reason: 'payload_too_large' };
   }
 
@@ -189,6 +230,7 @@ module.exports = {
   pickDateRange,
   pickSearch,
   pickTravelResult,
+  pickPreviousRecommendation,
   ALLOWED_PREFERENCE_FIELDS,
   ALLOWED_BUDGET_FIELDS,
   ALLOWED_DATE_RANGE_FIELDS,

@@ -371,3 +371,46 @@ test(
     assert.ok(new Set(destinationSets).size > 1, 'all three profiles got the identical set of destinations');
   }
 );
+
+test(
+  'live: feeding the previous itinerary back in lowers item-title overlap (#245)',
+  {
+    skip: LIVE_ENABLED ? false : 'set GEMINI_API_KEY and RUN_GEMINI_LIVE_TESTS=1 to run this against real Gemini',
+    timeout: 180_000,
+  },
+  async (t) => {
+    const rawData = buildRawData();
+    const client = createGeminiClient();
+    const profile = PROFILES[0];
+
+    const run = async (previousData) => {
+      const raw = previousData
+        ? { ...rawData, previousRecommendation: { groupId: profile.groupId, data: previousData } }
+        : rawData;
+      const filterResult = buildRecommendationPayload(requestContextFor(profile), raw);
+      const promptResult = buildRecommendationPrompt(filterResult.payload);
+      const result = await client.generateRecommendation({
+        payload: filterResult.payload,
+        prompt: promptResult.prompt,
+      });
+      if (result.error === 'rate_limited') return null;
+      assert.equal(result.ok, true, JSON.stringify(result));
+      const parsed = parseRecommendationResponse(result.text);
+      assert.equal(parsed.ok, true, JSON.stringify(parsed));
+      return parsed.data;
+    };
+    const titles = (data) =>
+      new Set(data.itinerary.flatMap((day) => day.items.map((item) => item.title.toLowerCase())));
+    const overlap = (a, b) => [...a].filter((title) => b.has(title)).length / Math.max(1, Math.min(a.size, b.size));
+
+    const first = await run();
+    const plain = first && (await run());
+    const informed = plain && (await run(first));
+    if (!informed) return t.skip('rate limited');
+
+    const withoutSection = overlap(titles(first), titles(plain));
+    const withSection = overlap(titles(first), titles(informed));
+    t.diagnostic(`overlap without section=${withoutSection} with section=${withSection}`);
+    assert.ok(withSection < withoutSection || withSection === 0, 'previousRecommendation did not reduce overlap');
+  }
+);

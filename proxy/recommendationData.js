@@ -11,6 +11,23 @@ const { MAX_MEMBERS } = require('./llmDataFilter');
  * final membership decision.
  */
 function createRecommendationDataLoader(firestore) {
+  /** Latest saved recommendation for the group, stamped with `groupId`. Any failure yields `undefined`. */
+  async function loadLatestRecommendation(groupId) {
+    try {
+      const snap = await firestore
+        .collection('groups')
+        .doc(groupId)
+        .collection('previousRecommendations')
+        .orderBy('createdAt', 'desc')
+        .limit(1)
+        .get();
+      const doc = snap.docs[0];
+      return doc ? { groupId, data: doc.data().data } : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   /**
    * @param {{uid: string, groupId: string, travelResults: object[]}} args
    * @returns {Promise<object>} rawData for the filter
@@ -30,6 +47,8 @@ function createRecommendationDataLoader(firestore) {
       }
     }
 
+    const previousRecommendation = memberIds.includes(uid) ? await loadLatestRecommendation(groupId) : undefined;
+
     return {
       groups: { [groupId]: group },
       users,
@@ -37,6 +56,7 @@ function createRecommendationDataLoader(firestore) {
       previousSearches: [],
       // The client's own fresh results; the filter drops any not stamped with this groupId.
       travelResults: travelResults.map((result) => ({ ...result, groupId })),
+      ...(previousRecommendation && { previousRecommendation }),
     };
   }
 

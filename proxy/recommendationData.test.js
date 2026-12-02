@@ -101,3 +101,53 @@ test('[104-6] saveRecommendation retries exactly once', async () => {
   await assert.rejects(createRecommendationStore(failing, storeOptions).saveRecommendation(SAVE_ARGS));
   assert.equal(failing.attempts.length, 2);
 });
+
+// Firestore stand-in whose previousRecommendations query records how it was built.
+function fakeRecsFirestore({ docs, group, fail = false }) {
+  const queries = [];
+  return {
+    queries,
+    getAll: async () => [],
+    collection: (c) => ({
+      doc: (id) => ({
+        path: `${c}/${id}`,
+        get: async () => ({ exists: true, id, data: () => group }),
+        collection: (sub) => {
+          const query = { sub, id };
+          queries.push(query);
+          const chain = {
+            orderBy: (field, dir) => Object.assign(query, { field, dir }) && chain,
+            limit: (n) => Object.assign(query, { n }) && chain,
+            get: async () => {
+              if (fail) throw new Error('unavailable');
+              return { docs: docs.map((data) => ({ data: () => data })) };
+            },
+          };
+          return chain;
+        },
+      }),
+    }),
+  };
+}
+
+const load = (fs, uid = 'a') => createRecommendationDataLoader(fs).loadRawData({ uid, groupId: 'g', travelResults: [] });
+
+test('[104-3] a member gets the latest saved recommendation, newest first, limit 1', async () => {
+  const fs = fakeRecsFirestore({ group: { memberIds: ['a'] }, docs: [{ data: { summary: 'new' } }] });
+  const raw = await load(fs);
+  assert.deepEqual(raw.previousRecommendation, { groupId: 'g', data: { summary: 'new' } });
+  assert.deepEqual(fs.queries, [{ sub: 'previousRecommendations', id: 'g', field: 'createdAt', dir: 'desc', n: 1 }]);
+});
+
+test('[104-3] a non-member never reads previousRecommendations', async () => {
+  const fs = fakeRecsFirestore({ group: { memberIds: ['b'] }, docs: [{ data: {} }] });
+  const raw = await load(fs);
+  assert.equal(fs.queries.length, 0);
+  assert.ok(!('previousRecommendation' in raw));
+});
+
+test('[104-3] no saved record or a failed read leaves the field out', async () => {
+  assert.ok(!('previousRecommendation' in (await load(fakeRecsFirestore({ group: { memberIds: ['a'] }, docs: [] })))));
+  const failing = fakeRecsFirestore({ group: { memberIds: ['a'] }, docs: [], fail: true });
+  assert.ok(!('previousRecommendation' in (await load(failing))));
+});

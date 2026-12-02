@@ -8,6 +8,7 @@ const {
   ALLOWED_TRAVEL_RESULT_FIELDS,
   MAX_STRING_LENGTH,
   MAX_ARRAY_ITEMS,
+  MAX_PAYLOAD_BYTES,
 } = require('./llmDataFilter');
 
 // Sentinel values that must never appear anywhere in a serialized payload.
@@ -309,4 +310,72 @@ test('currentSearch falls back to rawData.currentSearch and is omitted when abse
   assert.deepEqual(withRaw.payload.currentSearch, { destination: 'Rome' });
   const without = buildRecommendationPayload(ctx, baseRawData());
   assert.equal('currentSearch' in without.payload, false);
+});
+
+const PREVIOUS = {
+  groupId: 'g1',
+  data: {
+    summary: 'LEAK_summary',
+    destinations: [{ id: 'd1', name: 'Lisbon', rationale: 'LEAK_rationale', estimatedCostPerPerson: { amount: 1 } }],
+    activities: [{ id: 'a1', name: 'Surf', description: 'LEAK_description', category: 'LEAK_category' }],
+    itinerary: [
+      {
+        day: 1,
+        date: '2026-06-01',
+        items: [{ timeOfDay: 'morning', activityId: 'a1', title: 'Surf lesson', notes: 'LEAK_notes' }],
+      },
+    ],
+    assumptions: ['LEAK_assumption'],
+    warnings: ['LEAK_warning'],
+  },
+};
+
+const withPrevious = (previousRecommendation, overrides = {}) =>
+  buildRecommendationPayload(
+    { requestingUserId: 'u1', groupId: 'g1' },
+    baseRawData({ previousRecommendation, ...overrides })
+  );
+
+test('[104-3] previousRecommendation keeps only names, titles, day and timeOfDay', () => {
+  const result = withPrevious(PREVIOUS);
+  assert.equal(result.allowed, true);
+  assert.deepEqual(result.payload.previousRecommendation, {
+    destinations: ['Lisbon'],
+    activities: ['Surf'],
+    items: [{ day: 1, timeOfDay: 'morning', title: 'Surf lesson' }],
+  });
+  assert.ok(!serialized(result.payload).includes('LEAK_'));
+});
+
+test('[104-3] previousRecommendation is omitted when absent, empty, or from another group', () => {
+  assert.ok(!('previousRecommendation' in withPrevious(undefined).payload));
+  assert.ok(!('previousRecommendation' in withPrevious({ groupId: 'g1', data: { destinations: [] } }).payload));
+  assert.ok(!('previousRecommendation' in withPrevious({ ...PREVIOUS, groupId: 'g2' }).payload));
+});
+
+test('[104-3] previousRecommendation applies the string and array caps and omits empty lists', () => {
+  const long = 'x'.repeat(MAX_STRING_LENGTH + 50);
+  const many = Array.from({ length: MAX_ARRAY_ITEMS + 5 }, () => ({ name: long }));
+  const result = withPrevious({ groupId: 'g1', data: { destinations: many, activities: [{ name: 42 }] } });
+  const { destinations, activities } = result.payload.previousRecommendation;
+  assert.equal(destinations.length, MAX_ARRAY_ITEMS);
+  assert.equal(destinations[0].length, MAX_STRING_LENGTH);
+  assert.equal(activities, undefined);
+});
+
+test('[104-3] an oversized previousRecommendation is dropped and the request still succeeds', () => {
+  const big = Array.from({ length: MAX_ARRAY_ITEMS }, () => ({ name: 'n'.repeat(MAX_STRING_LENGTH) }));
+  const items = big.map((entry) => ({ title: entry.name }));
+  const previous = { groupId: 'g1', data: { destinations: big, activities: big, itinerary: [{ day: 1, items }] } };
+  const fat = Array.from({ length: MAX_ARRAY_ITEMS }, () => 'a'.repeat(MAX_STRING_LENGTH));
+  const users = { u1: baseUser({ preferences: { activities: fat, preferredDestinations: fat } }), u2: baseUser() };
+
+  const without = withPrevious(undefined, { users });
+  assert.equal(without.allowed, true);
+  assert.ok(Buffer.byteLength(serialized(without.payload)) < MAX_PAYLOAD_BYTES);
+
+  const result = withPrevious(previous, { users });
+  assert.equal(result.allowed, true);
+  assert.ok(!('previousRecommendation' in result.payload));
+  assert.deepEqual(result.payload, without.payload);
 });
