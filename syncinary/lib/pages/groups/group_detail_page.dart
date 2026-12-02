@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../widgets/page_body.dart';
 import '../../models/group.dart';
+import '../../services/group_photo_service.dart';
 import '../../services/group_service.dart';
 import '../../services/user_preferences_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/gradient_app_bar.dart';
+import '../../widgets/group_avatar.dart';
 import '../../widgets/success_overlay.dart';
 import '../schedule_builder_page.dart';
 import '../login_page.dart';
@@ -20,11 +23,15 @@ class GroupDetailPage extends StatefulWidget {
     required this.group,
     GroupService? service,
     this.preferencesService,
+    this.photoService,
+    this.imagePicker,
   }) : _service = service;
 
   final Group group;
   final GroupService? _service;
   final UserPreferencesService? preferencesService;
+  final GroupPhotoService? photoService;
+  final ImagePicker? imagePicker;
 
   @override
   State<GroupDetailPage> createState() => _GroupDetailPageState();
@@ -35,7 +42,11 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
   late final Stream<Group?> _groupStream = _service.groupStream(
     widget.group.id,
   );
+  late final GroupPhotoService _photoService =
+      widget.photoService ?? GroupPhotoService();
+  late final ImagePicker _imagePicker = widget.imagePicker ?? ImagePicker();
   bool _busy = false;
+  bool _uploadingPhoto = false;
   bool _deleting = false;
   bool _closing = false;
 
@@ -112,6 +123,42 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
       await _service.renameGroup(group, newName);
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _changePhoto(Group group) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final XFile? file;
+    try {
+      file = await _imagePicker.pickImage(source: ImageSource.gallery);
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not open your photos. Please try again.')),
+      );
+      return;
+    }
+    if (file == null || !mounted) return; // picker cancelled
+    setState(() {
+      _busy = true;
+      _uploadingPhoto = true;
+    });
+    try {
+      await _photoService.uploadGroupPhoto(group, await file.readAsBytes());
+      if (!mounted) return;
+      await showSuccessOverlay(context, 'Group photo updated');
+    } on InvalidImageException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not upload photo. Please try again.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _uploadingPhoto = false;
+        });
+      }
     }
   }
 
@@ -240,19 +287,32 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
               child: Column(
                 children: [
-                  Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      color: AppColors.of(context).brand,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.group_rounded,
-                      color: Colors.white,
-                      size: 32,
+                  GestureDetector(
+                    onTap: isAdmin && !_busy ? () => _changePhoto(group) : null,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        GroupAvatar(photoUrl: group.photoUrl, size: 72),
+                        if (_uploadingPhoto)
+                          const SizedBox(
+                            width: 72,
+                            height: 72,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
+                  if (isAdmin) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      group.photoUrl == null ? 'Add photo' : 'Change photo',
+                      style: AppTextStyles.of(context).caption.copyWith(
+                        color: AppColors.of(context).textMuted,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 20),
                   InkWell(
                     borderRadius: BorderRadius.circular(12),

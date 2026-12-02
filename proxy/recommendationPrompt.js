@@ -115,6 +115,7 @@ function describeAvailability(payload) {
     currentSearch: hasOwnKeys(payload.currentSearch),
     previousSearches: Array.isArray(payload.previousSearches) && payload.previousSearches.length > 0,
     travelResults: Array.isArray(payload.travelResults) && payload.travelResults.length > 0,
+    previousRecommendation: hasOwnKeys(payload.previousRecommendation),
   };
 }
 
@@ -144,6 +145,11 @@ function availabilityLines(availability) {
     availability.travelResults
       ? '- travelResults: present — ground destination/activity choices in these real results where possible.'
       : '- travelResults: absent — no live flight/hotel/activity results were found; recommend generally.',
+    availability.previousRecommendation
+      ? "- previousRecommendation: present — this group's last recommended plan. Propose a meaningfully different " +
+        "itinerary: different activities and stops, and preferably different destinations, unless the group's " +
+        "preferences or currentSearch clearly require the same destination. Don't repeat item titles from it."
+      : '- previousRecommendation: absent — first recommendation for this group.',
   ];
 }
 
@@ -166,7 +172,9 @@ function buildRecommendationPrompt(payload, options) {
   }
 
   const availability = describeAvailability(payload);
-  if (!Object.values(availability).some(Boolean)) {
+  // A previous plan alone isn't input to recommend from.
+  const hasInput = Object.entries(availability).some(([key, present]) => present && key !== 'previousRecommendation');
+  if (!hasInput) {
     return {
       ok: false,
       error: PROMPT_ERRORS.EMPTY_PAYLOAD,
@@ -198,6 +206,8 @@ function buildRecommendationPrompt(payload, options) {
       '- previousSearches: destinations/queries already searched — prefer variety over repeating these.',
       '- travelResults: real flight/hotel/activity results already fetched — ground your suggestions in these when ' +
         'they are relevant.',
+      '- previousRecommendation: { destinations, activities, items } — the previously recommended plan, already ' +
+        'shown to the group, when present.',
     ].join('\n'),
     ['Data available for this request:', ...availabilityLines(availability)].join('\n'),
     [

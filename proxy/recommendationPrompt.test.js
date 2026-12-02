@@ -34,6 +34,7 @@ function fullPayload() {
     availableDates: { start: '2026-06-01', end: '2026-06-10' },
     previousSearches: [{ destination: 'Lisbon', query: 'SENTINEL_QUERY', timestamp: 1 }],
     travelResults: [{ type: 'flight', price: 300, carrier: 'SENTINEL_CARRIER' }],
+    previousRecommendation: { items: [{ day: 1, timeOfDay: 'morning', title: 'SENTINEL_TITLE' }] },
   };
 }
 
@@ -93,7 +94,7 @@ test('the prompt contains the untrusted-data / ignore-embedded-instructions sent
 
 test('the prompt never contains any payload value', () => {
   const { prompt } = buildRecommendationPrompt(fullPayload());
-  for (const sentinel of ['SENTINEL_ACTIVITY', 'SENTINEL_DESTINATION', 'SENTINEL_QUERY', 'SENTINEL_CARRIER']) {
+  for (const sentinel of ['SENTINEL_ACTIVITY', 'SENTINEL_DESTINATION', 'SENTINEL_QUERY', 'SENTINEL_CARRIER', 'SENTINEL_TITLE']) {
     assert.ok(!prompt.includes(sentinel), `sentinel leaked into prompt: ${sentinel}`);
   }
 });
@@ -132,6 +133,7 @@ test('dataAvailability flags match every populated section of a full payload', (
     currentSearch: false,
     previousSearches: true,
     travelResults: true,
+    previousRecommendation: true,
   });
 });
 
@@ -364,4 +366,22 @@ test('[104-3] changing only preferences, only budget or only search history chan
       else assert.deepEqual(changed.payload[key], base.payload[key], key);
     }
   }
+});
+
+test('[104-3] previousRecommendation is described as present or absent, and listed as a section', () => {
+  const present = buildRecommendationPrompt(fullPayload());
+  assert.match(present.prompt, /- previousRecommendation: present — this group's last recommended plan\./);
+  assert.match(present.prompt, /Don't repeat item titles from it\./);
+  assert.match(present.prompt, /previously recommended plan, already shown to the group/);
+
+  const { previousRecommendation, ...rest } = fullPayload();
+  const absent = buildRecommendationPrompt(rest);
+  assert.ok(previousRecommendation);
+  assert.match(absent.prompt, /- previousRecommendation: absent — first recommendation for this group\./);
+  assert.equal(absent.dataAvailability.previousRecommendation, false);
+});
+
+test('[104-3] a payload with only previousRecommendation is still empty_payload', () => {
+  const payload = { ...emptyPayload(), previousRecommendation: { destinations: ['Lisbon'] } };
+  assert.equal(buildRecommendationPrompt(payload).error, 'empty_payload');
 });
