@@ -148,7 +148,7 @@ void main() {
       for (final invalid in ['', 'abc', 'NaN', 'Infinity', '-1', '101']) {
         await _percent(tester, 'me-uid', invalid);
         expect(
-          tester.widget<GradientButton>(find.byType(GradientButton)).onPressed,
+          tester.widget<PrimaryButton>(find.byType(PrimaryButton)).onPressed,
           isNull,
         );
         expect(await fixture.service.expensesStream('bali').first, isEmpty);
@@ -156,7 +156,7 @@ void main() {
       }
       await _percent(tester, 'me-uid', '100');
       expect(
-        tester.widget<GradientButton>(find.byType(GradientButton)).onPressed,
+        tester.widget<PrimaryButton>(find.byType(PrimaryButton)).onPressed,
         isNotNull,
       );
       await _tap(tester, 'Add');
@@ -186,7 +186,7 @@ void main() {
       expect(_percentageText(tester, 'alex-uid'), '40');
       expect(_percentageText(tester, 'member-2'), '33.33');
       expect(
-        tester.widget<GradientButton>(find.byType(GradientButton)).onPressed,
+        tester.widget<PrimaryButton>(find.byType(PrimaryButton)).onPressed,
         isNull,
       );
       await _percent(tester, 'member-2', '35');
@@ -210,7 +210,7 @@ void main() {
         await _percent(tester, 'alex-uid', invalid);
         expect(_percentageText(tester, 'member-2'), '0.0');
         expect(
-          tester.widget<GradientButton>(find.byType(GradientButton)).onPressed,
+          tester.widget<PrimaryButton>(find.byType(PrimaryButton)).onPressed,
           isNull,
         );
       }
@@ -269,7 +269,7 @@ void main() {
       await _tap(tester, 'Member 2');
       await _tap(tester, 'Alex');
       expect(
-        tester.widget<GradientButton>(find.byType(GradientButton)).onPressed,
+        tester.widget<PrimaryButton>(find.byType(PrimaryButton)).onPressed,
         isNull,
       );
       await _tap(tester, 'Alex');

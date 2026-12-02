@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
+import '../widgets/page_body.dart';
 import '../models/group.dart';
 import '../models/schedule.dart';
 import '../models/trip_location.dart';
 import '../services/place_service.dart';
+import '../models/recommendation.dart';
 import '../services/recommendation_service.dart';
+import '../services/recommendation_to_schedule.dart';
 import '../services/schedule_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/confirmation_dialog.dart';
 import '../widgets/gradient_app_bar.dart';
+import '../widgets/itinerary_preview_dialog.dart';
 import 'groups/group_preferences_page.dart';
 import '../widgets/trip_location_picker.dart';
 import '../widgets/suggestions_section.dart';
@@ -28,12 +32,30 @@ import 'trip_map_page.dart';
 /// Firestore rules enforce the same split.
 /// Panels stack below [_wideBreakpoint], add panel first, so the part
 /// that does something stays on top at phone width.
-const double _wideBreakpoint = 760;
+const double _wideBreakpoint = 1120;
 
-const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const _weekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
 const _months = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 
 /// "Monday, May 3rd"
@@ -41,7 +63,12 @@ String formatScheduleDay(DateTime date) {
   final d = date.day;
   final suffix = (d >= 11 && d <= 13)
       ? 'th'
-      : switch (d % 10) { 1 => 'st', 2 => 'nd', 3 => 'rd', _ => 'th' };
+      : switch (d % 10) {
+          1 => 'st',
+          2 => 'nd',
+          3 => 'rd',
+          _ => 'th',
+        };
   return '${_weekdays[date.weekday - 1]}, ${_months[date.month - 1]} $d$suffix';
 }
 
@@ -53,8 +80,8 @@ class ScheduleBuilderPage extends StatefulWidget {
     ScheduleService? service,
     this.placeService,
     RecommendationService? recommendationService,
-  })  : _service = service,
-        _recommendationService = recommendationService;
+  }) : _service = service,
+       _recommendationService = recommendationService;
 
   final Group group;
   final ScheduleService? _service;
@@ -113,20 +140,96 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
     if (item.addedBy.isEmpty) return null;
     final verb = item.isSuggestion ? 'Suggested' : 'Added';
     if (item.addedBy == _service.currentUserId) return '$verb by you';
-    final name = widget.group.memberById(item.addedBy)?.username ?? 'a former member';
+    final name =
+        widget.group.memberById(item.addedBy)?.username ?? 'a former member';
     return '$verb by $name';
   }
 
   void _showError(String action, Object e) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Couldn\'t $action: $e')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Couldn\'t $action: $e')));
+  }
+
+  /// Maps [rec]'s plan for [dest] onto the schedule, previews it, then writes
+  /// it in one batch. An undated plan counts from the first day on the
+  /// schedule, or from a date the user picks when there is none.
+  Future<void> _addRecommendation(
+    Destination dest,
+    Recommendation rec,
+    List<ScheduleDay> days,
+    List<ScheduleItem> items,
+  ) async {
+    final suggest = !_isAdmin;
+    var mapping = scheduleItemsFor(
+      rec,
+      dest.id,
+      tripStart: days.firstOrNull?.date,
+      existing: items,
+    );
+    if (mapping is ScheduleMappingNeedsStartDate) {
+      final now = DateTime.now();
+      final start = await showDatePicker(
+        context: context,
+        initialDate: now,
+        firstDate: DateTime(now.year - 1),
+        lastDate: DateTime(now.year + 3),
+        helpText: 'When does this plan start?',
+      );
+      if (start == null || !mounted) return;
+      mapping = scheduleItemsFor(
+        rec,
+        dest.id,
+        tripStart: start,
+        existing: items,
+      );
+    }
+    if (mapping is! ScheduleMappingReady || mapping.items.isEmpty) return;
+    final ready = mapping;
+    final confirmed = await showItineraryPreview(
+      context,
+      items: ready.items,
+      skipped: ready.skippedDuplicates,
+      suggest: suggest,
+      formatDay: formatScheduleDay,
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await _service.addItems(
+        _groupId,
+        ready.items,
+        status: suggest
+            ? ScheduleItemStatus.suggested
+            : ScheduleItemStatus.approved,
+        sourceDestination: dest.name,
+      );
+      if (!mounted) return;
+      setState(() => _selectedDayKey = ready.items.first.dayKey);
+      final n = ready.items.length;
+      final skipped = ready.skippedDuplicates;
+      final noun = n == 1 ? 'item' : 'items';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${suggest ? 'Suggested $n $noun for admin approval' : 'Added $n $noun to the itinerary'}'
+            '${skipped > 0 ? ' ($skipped skipped as duplicates)' : ''}',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Couldn't add the plan. Try again.")),
+      );
+    }
   }
 
   Future<void> _deleteDay(ScheduleDay day) async {
     final confirmed = await showConfirmationDialog(
       context,
-      message: 'Remove ${formatScheduleDay(day.date)} and everything planned on it?',
+      message:
+          'Remove ${formatScheduleDay(day.date)} and everything planned on it?',
       confirmLabel: 'Remove',
     );
     if (!confirmed) return;
@@ -152,9 +255,7 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
     );
   }
 
-  Future<void> _addSelectedFlight(
-    Map<String, dynamic> offer,
-  ) async {
+  Future<void> _addSelectedFlight(Map<String, dynamic> offer) async {
     try {
       final flights = offer['flights'] as List<dynamic>? ?? [];
 
@@ -174,15 +275,13 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
       final departureTime = departure?['time']?.toString();
       final arrivalTime = arrival?['time']?.toString();
 
-      if (departureTime == null ||
-          DateTime.tryParse(departureTime) == null) {
+      if (departureTime == null || DateTime.tryParse(departureTime) == null) {
         throw Exception('Flight departure date is missing or invalid.');
       }
 
       final date = DateTime.parse(departureTime);
       final airline = first['airline']?.toString() ?? 'Unknown airline';
-      final flightNumber =
-          first['flight_number']?.toString() ?? '';
+      final flightNumber = first['flight_number']?.toString() ?? '';
 
       final price = offer['price']?.toString() ?? 'N/A';
       final stops = flights.length - 1;
@@ -225,7 +324,7 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
         ),
       );
     } catch (e) {
-  rethrow;
+      rethrow;
     }
   }
 
@@ -234,35 +333,53 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
   /// onto the itinerary; a member's becomes a suggestion.
   Future<void> _addItem(ScheduleItemType type, ScheduleDay? selectedDay) async {
     final suggest = !_isAdmin;
-    final result = await _showItemDialog(context,
-        type: type,
-        suggest: suggest,
-        placeService: widget.placeService,
-        initialDate: selectedDay?.date ?? DateTime.now(),
-        search: switch (type) {
-          ScheduleItemType.flight =>
-            (label: 'Search flights', onTap: () => _openSearch(SearchType.flights)),
-          ScheduleItemType.hotel =>
-            (label: 'Search hotels', onTap: () => _openSearch(SearchType.hotels)),
-          ScheduleItemType.activity => null,
-        });
+    final result = await _showItemDialog(
+      context,
+      type: type,
+      suggest: suggest,
+      placeService: widget.placeService,
+      initialDate: selectedDay?.date ?? DateTime.now(),
+      search: switch (type) {
+        ScheduleItemType.flight => (
+          label: 'Search flights',
+          onTap: () => _openSearch(SearchType.flights),
+        ),
+        ScheduleItemType.hotel => (
+          label: 'Search hotels',
+          onTap: () => _openSearch(SearchType.hotels),
+        ),
+        ScheduleItemType.activity => null,
+      },
+    );
     if (result == null) return;
     try {
-      await _service.addItem(_groupId,
-          date: result.date,
-          type: type,
-          title: result.title,
-          details: result.details,
-          location: result.location,
-          status: suggest ? ScheduleItemStatus.suggested : ScheduleItemStatus.approved);
+      await _service.addItem(
+        _groupId,
+        date: result.date,
+        type: type,
+        title: result.title,
+        details: result.details,
+        location: result.location,
+        status: suggest
+            ? ScheduleItemStatus.suggested
+            : ScheduleItemStatus.approved,
+      );
       if (!mounted) return;
       setState(() => _selectedDayKey = scheduleDayKey(result.date));
       if (suggest) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Suggestion sent — the trip admin will approve or reject it.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Suggestion sent — the trip admin will approve or reject it.',
+            ),
+          ),
+        );
       }
     } catch (e) {
-      _showError('${suggest ? 'suggest' : 'add'} the ${_typeInfo(type).noun}', e);
+      _showError(
+        '${suggest ? 'suggest' : 'add'} the ${_typeInfo(type).noun}',
+        e,
+      );
     }
   }
 
@@ -277,7 +394,10 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
 
   /// Rejecting (admin) and withdrawing (the member who suggested it) both
   /// delete the suggestion.
-  Future<void> _discardSuggestion(ScheduleItem item, {required bool reject}) async {
+  Future<void> _discardSuggestion(
+    ScheduleItem item, {
+    required bool reject,
+  }) async {
     final confirmed = await showConfirmationDialog(
       context,
       message: reject
@@ -294,20 +414,29 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
   }
 
   Future<void> _editItem(ScheduleItem item, DateTime currentDate) async {
-    final result = await _showItemDialog(context,
-        type: item.type,
-        initialDate: currentDate,
-        initialTitle: item.title,
-        initialDetails: item.details,
-        initialLocation: item.location,
-        placeService: widget.placeService);
+    final result = await _showItemDialog(
+      context,
+      type: item.type,
+      initialDate: currentDate,
+      initialTitle: item.title,
+      initialDetails: item.details,
+      initialLocation: item.location,
+      placeService: widget.placeService,
+    );
     if (result == null) return;
     try {
-      await _service.updateItem(_groupId, item.id,
-          date: result.date, title: result.title, details: result.details,
-          location: result.locationChanged ? result.location : null,
-          clearLocation: result.locationChanged && result.location == null);
-      if (mounted) setState(() => _selectedDayKey = scheduleDayKey(result.date));
+      await _service.updateItem(
+        _groupId,
+        item.id,
+        date: result.date,
+        title: result.title,
+        details: result.details,
+        location: result.locationChanged ? result.location : null,
+        clearLocation: result.locationChanged && result.location == null,
+      );
+      if (mounted) {
+        setState(() => _selectedDayKey = scheduleDayKey(result.date));
+      }
     } catch (e) {
       _showError('save the change', e);
     }
@@ -330,148 +459,161 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      extendBodyBehindAppBar: true,
       appBar: const GradientAppBar(title: 'Schedule Builder'),
-      body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.backgroundGradient),
-        child: SafeArea(
-          child: StreamBuilder<List<ScheduleDay>>(
-            stream: _service.daysStream(_groupId),
-            builder: (context, daysSnapshot) {
-              return StreamBuilder<List<ScheduleItem>>(
-                stream: _service.itemsStream(_groupId),
-                builder: (context, itemsSnapshot) {
-                  final days = daysSnapshot.data ?? const <ScheduleDay>[];
-                  final items = itemsSnapshot.data ?? const <ScheduleItem>[];
+      body: PageBody(
+        maxWidth: 1440,
+        child: StreamBuilder<List<ScheduleDay>>(
+          stream: _service.daysStream(_groupId),
+          builder: (context, daysSnapshot) {
+            return StreamBuilder<List<ScheduleItem>>(
+              stream: _service.itemsStream(_groupId),
+              builder: (context, itemsSnapshot) {
+                final days = daysSnapshot.data ?? const <ScheduleDay>[];
+                final items = itemsSnapshot.data ?? const <ScheduleItem>[];
 
-                  final selectedDay = _selectedDay(days);
-                  final isAdmin = _isAdmin;
-                  final itinerary = items.where((i) => !i.isSuggestion).toList();
-                  final suggestions = items.where((i) => i.isSuggestion).toList();
+                final selectedDay = _selectedDay(days);
+                final isAdmin = _isAdmin;
+                final itinerary = items.where((i) => !i.isSuggestion).toList();
+                final suggestions = items.where((i) => i.isSuggestion).toList();
 
-                  final advisor = _AdvisorPanel(
-                    key: _advisorKey,
-                    service: _recommendationService,
-                    groupId: _groupId,
-                    // Null until the first snapshot, so the advisor's one
-                    // initial request already includes the schedule.
-                    items: itemsSnapshot.hasData ? items : null,
-                  );
-                  final dayPlan = _DayPlanPanel(
-                    days: days,
-                    selectedDay: selectedDay,
-                    items: itinerary,
-                    attribution: _attribution,
-                    onSelectDay: _selectDay,
-                    // Removing a day removes its itinerary items, so admin only.
-                    onDeleteDay: isAdmin ? _deleteDay : null,
-                    onEditItem: isAdmin ? (item) => _editItem(item, selectedDay!.date) : null,
-                    onDeleteItem: isAdmin ? _deleteItem : null,
-                  );
-                  final addPanel = _AddToTripPanel(
-                    suggest: !isAdmin,
-                    onAdd: (type) => _addItem(type, selectedDay),
-                  );
-                  final suggestionsPanel = _SuggestionsPanel(
-                    suggestions: suggestions,
-                    attribution: _attribution,
-                    onApprove: isAdmin ? _approveItem : null,
-                    onReject: isAdmin
-                        ? (item) => _discardSuggestion(item, reject: true)
-                        : null,
-                    // A member can take back their own pending suggestion.
-                    currentUserId: _service.currentUserId,
-                    onWithdraw: isAdmin
-                        ? null
-                        : (item) => _discardSuggestion(item, reject: false),
-                  );
-                  final preferencesLink = Align(
-                    alignment: Alignment.centerRight,
-                    child: OutlinedButton.icon(
-                      onPressed: _openGroupPreferences,
-                      icon: const Icon(Icons.bar_chart_rounded),
-                      label: const Text('Group Preferences'),
-                    ),
-                  );
-                  final mapView = Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => TripMapPage(
+                final advisor = _AdvisorPanel(
+                  key: _advisorKey,
+                  service: _recommendationService,
+                  groupId: _groupId,
+                  // Null until the first snapshot, so the advisor's one
+                  // initial request already includes the schedule.
+                  items: itemsSnapshot.hasData ? items : null,
+                  days: days,
+                  isAdmin: isAdmin,
+                  onAdd: (dest, rec) =>
+                      _addRecommendation(dest, rec, days, items),
+                );
+                final dayPlan = _DayPlanPanel(
+                  days: days,
+                  selectedDay: selectedDay,
+                  items: itinerary,
+                  attribution: _attribution,
+                  onSelectDay: _selectDay,
+                  // Removing a day removes its itinerary items, so admin only.
+                  onDeleteDay: isAdmin ? _deleteDay : null,
+                  onEditItem: isAdmin
+                      ? (item) => _editItem(item, selectedDay!.date)
+                      : null,
+                  onDeleteItem: isAdmin ? _deleteItem : null,
+                );
+                final addPanel = _AddToTripPanel(
+                  suggest: !isAdmin,
+                  onAdd: (type) => _addItem(type, selectedDay),
+                );
+                final suggestionsPanel = _SuggestionsPanel(
+                  suggestions: suggestions,
+                  attribution: _attribution,
+                  onApprove: isAdmin ? _approveItem : null,
+                  onReject: isAdmin
+                      ? (item) => _discardSuggestion(item, reject: true)
+                      : null,
+                  // A member can take back their own pending suggestion.
+                  currentUserId: _service.currentUserId,
+                  onWithdraw: isAdmin
+                      ? null
+                      : (item) => _discardSuggestion(item, reject: false),
+                );
+                final preferencesLink = Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton.icon(
+                    onPressed: _openGroupPreferences,
+                    icon: const Icon(Icons.bar_chart_rounded),
+                    label: const Text('Group Preferences'),
+                  ),
+                );
+                final mapView = Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => TripMapPage(
                           group: widget.group,
                           service: _service,
                           placeService: widget.placeService,
-                        )),
+                        ),
                       ),
-                      icon: const Icon(Icons.map_outlined, color: AppColors.accentEnd),
-                      label: Text('Map View',
-                          style: AppTextStyles.body.copyWith(color: AppColors.accentEnd)),
                     ),
-                  );
+                    icon: Icon(
+                      Icons.map_outlined,
+                      color: AppColors.of(context).accentEnd,
+                    ),
+                    label: Text(
+                      'Map View',
+                      style: AppTextStyles.of(
+                        context,
+                      ).body.copyWith(color: AppColors.of(context).accentEnd),
+                    ),
+                  ),
+                );
 
-                  return LayoutBuilder(
-                    builder: (context, constraints) {
-                      const padding = EdgeInsets.fromLTRB(24, 88, 24, 32);
-                      if (constraints.maxWidth >= _wideBreakpoint) {
-                        return SingleChildScrollView(
-                          padding: padding,
-                          child: Column(
-                            children: [
-                              preferencesLink,
-                              const SizedBox(height: 16),
-                              IntrinsicHeight(
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    Expanded(child: advisor),
-                                    const SizedBox(width: 16),
-                                    Expanded(child: dayPlan),
-                                    const SizedBox(width: 16),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                                        children: [
-                                          addPanel,
-                                          const SizedBox(height: 16),
-                                          suggestionsPanel,
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              mapView,
-                            ],
-                          ),
-                        );
-                      }
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    const padding = EdgeInsets.fromLTRB(20, 24, 20, 32);
+                    if (constraints.maxWidth >=
+                        _wideBreakpoint *
+                            MediaQuery.textScalerOf(context).scale(1)) {
                       return SingleChildScrollView(
                         padding: padding,
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             preferencesLink,
                             const SizedBox(height: 16),
-                            addPanel,
-                            const SizedBox(height: 20),
-                            suggestionsPanel,
-                            const SizedBox(height: 20),
-                            dayPlan,
-                            const SizedBox(height: 20),
-                            advisor,
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: advisor),
+                                const SizedBox(width: 16),
+                                Expanded(child: dayPlan),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      addPanel,
+                                      const SizedBox(height: 16),
+                                      suggestionsPanel,
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                             const SizedBox(height: 12),
                             mapView,
                           ],
                         ),
                       );
-                    },
-                  );
-                },
-              );
-            },
-          ),
+                    }
+                    return SingleChildScrollView(
+                      padding: padding,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          preferencesLink,
+                          const SizedBox(height: 16),
+                          addPanel,
+                          const SizedBox(height: 20),
+                          suggestionsPanel,
+                          const SizedBox(height: 20),
+                          dayPlan,
+                          const SizedBox(height: 20),
+                          advisor,
+                          const SizedBox(height: 12),
+                          mapView,
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            );
+          },
         ),
       ),
     );
@@ -490,32 +632,33 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
   IconData icon,
   String titleLabel,
   String detailsLabel,
-}) _typeInfo(ScheduleItemType type) => switch (type) {
-      ScheduleItemType.flight => (
-          noun: 'flight',
-          heading: 'Flights',
-          emptyText: 'No flights added yet.',
-          icon: Icons.flight_rounded,
-          titleLabel: 'Flight (e.g. UA 123, ORD → JFK)',
-          detailsLabel: 'Details (e.g. departs 8:05 AM)',
-        ),
-      ScheduleItemType.hotel => (
-          noun: 'hotel',
-          heading: 'Stay',
-          emptyText: 'No hotel added yet.',
-          icon: Icons.hotel_rounded,
-          titleLabel: 'Hotel name',
-          detailsLabel: 'Details (e.g. 1 bed)',
-        ),
-      ScheduleItemType.activity => (
-          noun: 'activity',
-          heading: 'Activities',
-          emptyText: 'No activities planned yet.',
-          icon: Icons.local_activity_rounded,
-          titleLabel: 'Activity',
-          detailsLabel: 'Details (e.g. time, tickets)',
-        ),
-    };
+})
+_typeInfo(ScheduleItemType type) => switch (type) {
+  ScheduleItemType.flight => (
+    noun: 'flight',
+    heading: 'Flights',
+    emptyText: 'No flights added yet.',
+    icon: Icons.flight_rounded,
+    titleLabel: 'Flight (e.g. UA 123, ORD → JFK)',
+    detailsLabel: 'Details (e.g. departs 8:05 AM)',
+  ),
+  ScheduleItemType.hotel => (
+    noun: 'hotel',
+    heading: 'Stay',
+    emptyText: 'No hotel added yet.',
+    icon: Icons.hotel_rounded,
+    titleLabel: 'Hotel name',
+    detailsLabel: 'Details (e.g. 1 bed)',
+  ),
+  ScheduleItemType.activity => (
+    noun: 'activity',
+    heading: 'Activities',
+    emptyText: 'No activities planned yet.',
+    icon: Icons.local_activity_rounded,
+    titleLabel: 'Activity',
+    detailsLabel: 'Details (e.g. time, tickets)',
+  ),
+};
 
 String _capitalized(String s) => s[0].toUpperCase() + s.substring(1);
 
@@ -534,14 +677,22 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: AppDecorations.glassCard(),
+      decoration: AppDecorations.glassCard(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title, style: AppTextStyles.title, textAlign: TextAlign.center),
+          Text(
+            title,
+            style: AppTextStyles.of(context).title,
+            textAlign: TextAlign.center,
+          ),
           if (subtitle != null) ...[
             const SizedBox(height: 4),
-            Text(subtitle!, style: AppTextStyles.caption, textAlign: TextAlign.center),
+            Text(
+              subtitle!,
+              style: AppTextStyles.of(context).caption,
+              textAlign: TextAlign.center,
+            ),
           ],
           const SizedBox(height: 16),
           ...children,
@@ -552,25 +703,32 @@ class _Panel extends StatelessWidget {
 }
 
 /// A rounded inner card, used for day-plan entries and add buttons.
-BoxDecoration _innerCard() => BoxDecoration(
-      color: AppColors.surfaceLight,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: AppColors.border),
-    );
+BoxDecoration _innerCard(BuildContext context) => BoxDecoration(
+  color: AppColors.of(context).surfaceLight,
+  borderRadius: BorderRadius.circular(14),
+  border: Border.all(color: AppColors.of(context).border),
+);
 
 /// Sends the group's planned flights, hotels and activities as the request's
 /// travel results, so suggestions build on what is already scheduled. The
-/// advisor refetches only when those items change.
+/// advisor refetches only when those items change. Items it added itself
+/// (`isFromAi`) are left out, so adding a plan doesn't replace the suggestion.
 class _AdvisorPanel extends StatelessWidget {
   const _AdvisorPanel({
     super.key,
     required this.service,
     required this.groupId,
     required this.items,
+    required this.days,
+    required this.isAdmin,
+    required this.onAdd,
   });
 
   final RecommendationService service;
   final String groupId;
+  final List<ScheduleDay> days;
+  final bool isAdmin;
+  final Future<void> Function(Destination, Recommendation) onAdd;
 
   /// Null while the schedule is still loading.
   final List<ScheduleItem>? items;
@@ -586,9 +744,27 @@ class _AdvisorPanel extends StatelessWidget {
           service: service,
           searchContext: items == null
               ? null
-              : SearchContext(groupId: groupId, travelResults: scheduleItemsAsTravelResults(items)),
+              : SearchContext(
+                  groupId: groupId,
+                  travelResults: scheduleItemsAsTravelResults(
+                    items.where((i) => !i.isFromAi).toList(),
+                  ),
+                ),
           embedded: true,
           heading: 'Ideas for this trip',
+          itineraryAction: ItineraryAction(
+            label: isAdmin ? 'Add to itinerary' : 'Suggest for itinerary',
+            isAlreadyAdded: (dest, rec) {
+              final mapping = scheduleItemsFor(
+                rec,
+                dest.id,
+                tripStart: days.firstOrNull?.date,
+                existing: items ?? const [],
+              );
+              return mapping is ScheduleMappingReady && mapping.items.isEmpty;
+            },
+            onAdd: onAdd,
+          ),
         ),
       ],
     );
@@ -599,13 +775,17 @@ class _AdvisorPanel extends StatelessWidget {
 /// (`type`, `name`, `departureTime`), earliest day first so the client's
 /// result cap keeps the start of the trip.
 @visibleForTesting
-List<Map<String, String>> scheduleItemsAsTravelResults(List<ScheduleItem> items) {
+List<Map<String, String>> scheduleItemsAsTravelResults(
+  List<ScheduleItem> items,
+) {
   final sorted = [...items]..sort((a, b) => a.day.compareTo(b.day));
   return [
     for (final item in sorted)
       {
         'type': scheduleItemTypeToString(item.type),
-        'name': item.details.isEmpty ? item.title : '${item.title} (${item.details})',
+        'name': item.details.isEmpty
+            ? item.title
+            : '${item.title} (${item.details})',
         'departureTime': item.day,
       },
   ];
@@ -642,9 +822,13 @@ class _DayPlanPanel extends StatelessWidget {
       return _Panel(
         title: 'Day Plan',
         children: [
-          Text('Nothing planned yet. Add a flight, hotel, or activity to start the schedule.',
-              style: AppTextStyles.body.copyWith(color: AppColors.textSecondary),
-              textAlign: TextAlign.center),
+          Text(
+            'Nothing planned yet. Add a flight, hotel, or activity to start the schedule.',
+            style: AppTextStyles.of(
+              context,
+            ).body.copyWith(color: AppColors.of(context).textSecondary),
+            textAlign: TextAlign.center,
+          ),
         ],
       );
     }
@@ -659,28 +843,36 @@ class _DayPlanPanel extends StatelessWidget {
             Expanded(
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: _innerCard(),
+                decoration: _innerCard(context),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     key: const ValueKey('day-plan-dropdown'),
                     value: day.key,
                     isExpanded: true,
-                    dropdownColor: AppColors.surface,
+                    dropdownColor: AppColors.of(context).surface,
                     borderRadius: BorderRadius.circular(14),
-                    icon: const Icon(Icons.expand_more_rounded, color: AppColors.accentEnd),
-                    style: AppTextStyles.body,
+                    icon: Icon(
+                      Icons.expand_more_rounded,
+                      color: AppColors.of(context).accentEnd,
+                    ),
+                    style: AppTextStyles.of(context).body,
                     items: [
                       for (final d in days)
                         DropdownMenuItem(
                           value: d.key,
                           child: Row(
                             children: [
-                              const Icon(Icons.calendar_today_rounded,
-                                  size: 16, color: AppColors.accentEnd),
+                              Icon(
+                                Icons.calendar_today_rounded,
+                                size: 16,
+                                color: AppColors.of(context).accentEnd,
+                              ),
                               const SizedBox(width: 10),
                               Expanded(
-                                child: Text(formatScheduleDay(d.date),
-                                    overflow: TextOverflow.ellipsis),
+                                child: Text(
+                                  formatScheduleDay(d.date),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ],
                           ),
@@ -698,44 +890,62 @@ class _DayPlanPanel extends StatelessWidget {
             if (onDeleteDay case final onDeleteDay?)
               IconButton(
                 tooltip: 'Remove day',
-                icon: const Icon(Icons.delete_outline_rounded,
-                    color: AppColors.textMuted, size: 20),
+                icon: Icon(
+                  Icons.delete_outline_rounded,
+                  color: AppColors.of(context).textMuted,
+                  size: 20,
+                ),
                 onPressed: () => onDeleteDay(day),
               ),
           ],
         ),
         const SizedBox(height: 20),
         for (final type in ScheduleItemType.values) ...[
-          _sectionHeader(type),
+          _sectionHeader(context, type),
           const SizedBox(height: 8),
-          ..._sectionBody(type, dayItems.where((i) => i.type == type).toList()),
+          ..._sectionBody(
+            context,
+            type,
+            dayItems.where((i) => i.type == type).toList(),
+          ),
           const SizedBox(height: 16),
         ],
       ],
     );
   }
 
-  Widget _sectionHeader(ScheduleItemType type) {
+  Widget _sectionHeader(BuildContext context, ScheduleItemType type) {
     final info = _typeInfo(type);
     return Row(
       children: [
-        Icon(info.icon, size: 18, color: AppColors.accentEnd),
+        Icon(info.icon, size: 18, color: AppColors.of(context).accentEnd),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(info.heading,
-              style: AppTextStyles.subtitle.copyWith(color: AppColors.textPrimary)),
+          child: Text(
+            info.heading,
+            style: AppTextStyles.of(
+              context,
+            ).subtitle.copyWith(color: AppColors.of(context).textPrimary),
+          ),
         ),
       ],
     );
   }
 
-  List<Widget> _sectionBody(ScheduleItemType type, List<ScheduleItem> sectionItems) {
+  List<Widget> _sectionBody(
+    BuildContext context,
+    ScheduleItemType type,
+    List<ScheduleItem> sectionItems,
+  ) {
     if (sectionItems.isEmpty) {
       return [
         Container(
           padding: const EdgeInsets.all(14),
-          decoration: _innerCard(),
-          child: Text(_typeInfo(type).emptyText, style: AppTextStyles.caption),
+          decoration: _innerCard(context),
+          child: Text(
+            _typeInfo(type).emptyText,
+            style: AppTextStyles.of(context).caption,
+          ),
         ),
       ];
     }
@@ -783,8 +993,11 @@ class _SuggestionsPanel extends StatelessWidget {
         if (sorted.isEmpty)
           Container(
             padding: const EdgeInsets.all(14),
-            decoration: _innerCard(),
-            child: const Text('No suggestions pending.', style: AppTextStyles.caption),
+            decoration: _innerCard(context),
+            child: Text(
+              'No suggestions pending.',
+              style: AppTextStyles.of(context).caption,
+            ),
           ),
         for (final item in sorted)
           _SuggestionCard(
@@ -827,7 +1040,8 @@ class _AddToTripPanel extends StatelessWidget {
         for (final type in _order)
           _AddTile(
             icon: _typeInfo(type).icon,
-            label: '${suggest ? 'Suggest' : 'Add'} ${_capitalized(_typeInfo(type).noun)}',
+            label:
+                '${suggest ? 'Suggest' : 'Add'} ${_capitalized(_typeInfo(type).noun)}',
             onTap: () => onAdd(type),
           ),
       ],
@@ -847,20 +1061,28 @@ class _ItemText extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(item.title, style: AppTextStyles.body),
+        Text(item.title, style: AppTextStyles.of(context).body),
         if (item.details.isNotEmpty) ...[
           const SizedBox(height: 2),
-          Text(item.details, style: AppTextStyles.caption),
+          Text(item.details, style: AppTextStyles.of(context).caption),
         ],
         if (attribution != null) ...[
           const SizedBox(height: 4),
           Row(
             children: [
-              const Icon(Icons.person_outline_rounded, size: 14, color: AppColors.textMuted),
+              Icon(
+                Icons.person_outline_rounded,
+                size: 14,
+                color: AppColors.of(context).textMuted,
+              ),
               const SizedBox(width: 4),
               Expanded(
-                child: Text(attribution!,
-                    style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
+                child: Text(
+                  attribution!,
+                  style: AppTextStyles.of(
+                    context,
+                  ).caption.copyWith(color: AppColors.of(context).textMuted),
+                ),
               ),
             ],
           ),
@@ -889,23 +1111,42 @@ class _ScheduleItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      padding: EdgeInsets.fromLTRB(14, 10, onEdit == null && onDelete == null ? 14 : 4, 10),
-      decoration: _innerCard(),
+      padding: EdgeInsets.fromLTRB(
+        14,
+        10,
+        onEdit == null && onDelete == null ? 14 : 4,
+        10,
+      ),
+      decoration: _innerCard(context),
       child: Row(
         children: [
-          Icon(_typeInfo(item.type).icon, color: AppColors.accentEnd, size: 20),
+          Icon(
+            _typeInfo(item.type).icon,
+            color: AppColors.of(context).accentEnd,
+            size: 20,
+          ),
           const SizedBox(width: 12),
-          Expanded(child: _ItemText(item: item, attribution: attribution)),
+          Expanded(
+            child: _ItemText(item: item, attribution: attribution),
+          ),
           if (onEdit != null)
             IconButton(
               tooltip: 'Edit',
-              icon: const Icon(Icons.edit_outlined, color: AppColors.textMuted, size: 18),
+              icon: Icon(
+                Icons.edit_outlined,
+                color: AppColors.of(context).textMuted,
+                size: 18,
+              ),
               onPressed: onEdit,
             ),
           if (onDelete != null)
             IconButton(
               tooltip: 'Remove',
-              icon: const Icon(Icons.close_rounded, color: AppColors.textMuted, size: 18),
+              icon: Icon(
+                Icons.close_rounded,
+                color: AppColors.of(context).textMuted,
+                size: 18,
+              ),
               onPressed: onDelete,
             ),
         ],
@@ -934,22 +1175,31 @@ class _SuggestionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final date = DateTime.tryParse(item.day);
-    final hasActions = onApprove != null || onReject != null || onWithdraw != null;
+    final hasActions =
+        onApprove != null || onReject != null || onWithdraw != null;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: EdgeInsets.fromLTRB(14, 10, hasActions ? 4 : 14, 10),
-      decoration: _innerCard(),
+      decoration: _innerCard(context),
       child: Row(
         children: [
-          Icon(_typeInfo(item.type).icon, color: AppColors.accentEnd, size: 20),
+          Icon(
+            _typeInfo(item.type).icon,
+            color: AppColors.of(context).accentEnd,
+            size: 20,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (date != null) ...[
-                  Text(formatScheduleDay(date),
-                      style: AppTextStyles.caption.copyWith(color: AppColors.accentEnd)),
+                  Text(
+                    formatScheduleDay(date),
+                    style: AppTextStyles.of(
+                      context,
+                    ).caption.copyWith(color: AppColors.of(context).accentEnd),
+                  ),
                   const SizedBox(height: 2),
                 ],
                 _ItemText(item: item, attribution: attribution),
@@ -959,19 +1209,31 @@ class _SuggestionCard extends StatelessWidget {
           if (onApprove != null)
             IconButton(
               tooltip: 'Approve',
-              icon: const Icon(Icons.check_rounded, color: AppColors.accentEnd, size: 20),
+              icon: Icon(
+                Icons.check_rounded,
+                color: AppColors.of(context).accentEnd,
+                size: 20,
+              ),
               onPressed: onApprove,
             ),
           if (onReject != null)
             IconButton(
               tooltip: 'Reject',
-              icon: const Icon(Icons.close_rounded, color: AppColors.textMuted, size: 18),
+              icon: Icon(
+                Icons.close_rounded,
+                color: AppColors.of(context).textMuted,
+                size: 18,
+              ),
               onPressed: onReject,
             ),
           if (onWithdraw != null)
             IconButton(
               tooltip: 'Withdraw',
-              icon: const Icon(Icons.undo_rounded, color: AppColors.textMuted, size: 18),
+              icon: Icon(
+                Icons.undo_rounded,
+                color: AppColors.of(context).textMuted,
+                size: 18,
+              ),
               onPressed: onWithdraw,
             ),
         ],
@@ -981,7 +1243,11 @@ class _SuggestionCard extends StatelessWidget {
 }
 
 class _AddTile extends StatelessWidget {
-  const _AddTile({required this.icon, required this.label, required this.onTap});
+  const _AddTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
   final IconData icon;
   final String label;
@@ -998,13 +1264,15 @@ class _AddTile extends StatelessWidget {
           onTap: onTap,
           child: Ink(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: _innerCard(),
+            decoration: _innerCard(context),
             child: Row(
               children: [
-                Icon(icon, color: AppColors.accentEnd, size: 20),
+                Icon(icon, color: AppColors.of(context).accentEnd, size: 20),
                 const SizedBox(width: 12),
-                Expanded(child: Text(label, style: AppTextStyles.body)),
-                const Icon(Icons.add_rounded, color: AppColors.accentEnd),
+                Expanded(
+                  child: Text(label, style: AppTextStyles.of(context).body),
+                ),
+                Icon(Icons.add_rounded, color: AppColors.of(context).accentEnd),
               ],
             ),
           ),
@@ -1020,16 +1288,35 @@ class _AddTile extends StatelessWidget {
 
 // Keep label metrics and paint style fixed while focus changes to avoid the
 // animated label repaint path implicated in the reported TextPainter assertion.
-InputDecoration _itemInputDecoration(String label, {IconData? icon}) {
-  final labelStyle = AppTextStyles.caption.copyWith(color: AppColors.textSecondary);
-  return AppDecorations.inputDecoration(label: label, prefixIcon: icon).copyWith(
+InputDecoration _itemInputDecoration(
+  BuildContext context,
+  String label, {
+  IconData? icon,
+}) {
+  final labelStyle = AppTextStyles.of(
+    context,
+  ).caption.copyWith(color: AppColors.of(context).textSecondary);
+  return AppDecorations.inputDecoration(
+    context,
+    label: label,
+    prefixIcon: icon,
+  ).copyWith(
     floatingLabelBehavior: FloatingLabelBehavior.always,
     labelStyle: labelStyle,
     floatingLabelStyle: labelStyle,
   );
 }
 
-Future<({DateTime date, String title, String details, TripLocation? location, bool locationChanged})?> _showItemDialog(
+Future<
+  ({
+    DateTime date,
+    String title,
+    String details,
+    TripLocation? location,
+    bool locationChanged,
+  })?
+>
+_showItemDialog(
   BuildContext context, {
   required ScheduleItemType type,
   required DateTime initialDate,
@@ -1048,7 +1335,15 @@ Future<({DateTime date, String title, String details, TripLocation? location, bo
   var location = initialLocation;
   var locationChanged = false;
 
-  return showDialog<({DateTime date, String title, String details, TripLocation? location, bool locationChanged})>(
+  return showDialog<
+    ({
+      DateTime date,
+      String title,
+      String details,
+      TripLocation? location,
+      bool locationChanged,
+    })
+  >(
     context: context,
     builder: (dialogContext) => Dialog(
       backgroundColor: Colors.transparent,
@@ -1057,112 +1352,150 @@ Future<({DateTime date, String title, String details, TripLocation? location, bo
       child: StatefulBuilder(
         builder: (context, setDialogState) => Container(
           padding: const EdgeInsets.all(24),
-          decoration: AppDecorations.glassCard(),
-          child: SingleChildScrollView(child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('${isEdit ? 'Edit' : suggest ? 'Suggest' : 'Add'} ${_capitalized(info.noun)}',
-                  style: AppTextStyles.title),
-              const SizedBox(height: 18),
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  key: const ValueKey('item-date'),
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () async {
-                    final now = DateTime.now();
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: date,
-                      firstDate: DateTime(now.year - 1),
-                      lastDate: DateTime(now.year + 3),
-                    );
-                    if (picked != null) setDialogState(() => date = picked);
-                  },
-                  child: Ink(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    decoration: _innerCard(),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.calendar_today_rounded,
-                            color: AppColors.accentEnd, size: 18),
-                        const SizedBox(width: 12),
-                        Expanded(child: Text(formatScheduleDay(date), style: AppTextStyles.body)),
-                        const Icon(Icons.edit_calendar_rounded,
-                            color: AppColors.textMuted, size: 18),
-                      ],
-                    ),
-                  ),
+          decoration: AppDecorations.glassCard(context),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${isEdit
+                      ? 'Edit'
+                      : suggest
+                      ? 'Suggest'
+                      : 'Add'} ${_capitalized(info.noun)}',
+                  style: AppTextStyles.of(context).title,
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: titleController,
-                autofocus: true,
-                style: AppTextStyles.body,
-                decoration: _itemInputDecoration(info.titleLabel, icon: info.icon),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: detailsController,
-                style: AppTextStyles.body,
-                decoration: _itemInputDecoration(info.detailsLabel),
-              ),
-              TripLocationField(
-                location: location,
-                query: () => titleController.text,
-                service: placeService,
-                onChanged: (value) => setDialogState(() {
-                  location = value;
-                  locationChanged = true;
-                }),
-              ),
-              if (search != null) ...[
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () {
-                      Navigator.of(dialogContext).pop();
-                      search.onTap();
+                const SizedBox(height: 18),
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: const ValueKey('item-date'),
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () async {
+                      final now = DateTime.now();
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: date,
+                        firstDate: DateTime(now.year - 1),
+                        lastDate: DateTime(now.year + 3),
+                      );
+                      if (picked != null) setDialogState(() => date = picked);
                     },
-                    icon: const Icon(Icons.search_rounded, color: AppColors.accentEnd, size: 18),
-                    label: Text(search.label,
-                        style: AppTextStyles.body.copyWith(color: AppColors.accentEnd)),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 22),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextButton(
-                      onPressed: () => Navigator.of(dialogContext).pop(),
-                      child: Text('Cancel',
-                          style: AppTextStyles.button.copyWith(color: AppColors.textSecondary)),
+                    child: Ink(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      decoration: _innerCard(context),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.calendar_today_rounded,
+                            color: AppColors.of(context).accentEnd,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              formatScheduleDay(date),
+                              style: AppTextStyles.of(context).body,
+                            ),
+                          ),
+                          Icon(
+                            Icons.edit_calendar_rounded,
+                            color: AppColors.of(context).textMuted,
+                            size: 18,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: GradientButton(
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: titleController,
+                  autofocus: true,
+                  style: AppTextStyles.of(context).body,
+                  decoration: _itemInputDecoration(
+                    context,
+                    info.titleLabel,
+                    icon: info.icon,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: detailsController,
+                  style: AppTextStyles.of(context).body,
+                  decoration: _itemInputDecoration(context, info.detailsLabel),
+                ),
+                TripLocationField(
+                  location: location,
+                  query: () => titleController.text,
+                  service: placeService,
+                  onChanged: (value) => setDialogState(() {
+                    location = value;
+                    locationChanged = true;
+                  }),
+                ),
+                if (search != null) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
                       onPressed: () {
-                        final title = titleController.text.trim();
-                        if (title.isEmpty) return;
-                        Navigator.of(dialogContext).pop((
-                          date: date,
-                          title: title,
-                          details: detailsController.text.trim(),
-                          location: location,
-                          locationChanged: locationChanged,
-                        ));
+                        Navigator.of(dialogContext).pop();
+                        search.onTap();
                       },
-                      label: suggest ? 'Suggest' : 'Save',
+                      icon: Icon(
+                        Icons.search_rounded,
+                        color: AppColors.of(context).accentEnd,
+                        size: 18,
+                      ),
+                      label: Text(
+                        search.label,
+                        style: AppTextStyles.of(
+                          context,
+                        ).body.copyWith(color: AppColors.of(context).accentEnd),
+                      ),
                     ),
                   ),
                 ],
-              ),
-            ],
-          )),
+                const SizedBox(height: 22),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        child: Text(
+                          'Cancel',
+                          style: AppTextStyles.of(context).button.copyWith(
+                            color: AppColors.of(context).textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: PrimaryButton(
+                        onPressed: () {
+                          final title = titleController.text.trim();
+                          if (title.isEmpty) return;
+                          Navigator.of(dialogContext).pop((
+                            date: date,
+                            title: title,
+                            details: detailsController.text.trim(),
+                            location: location,
+                            locationChanged: locationChanged,
+                          ));
+                        },
+                        label: suggest ? 'Suggest' : 'Save',
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     ),
