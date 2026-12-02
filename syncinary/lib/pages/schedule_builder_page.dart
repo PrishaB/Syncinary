@@ -187,26 +187,26 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
     }
     if (mapping is! ScheduleMappingReady || mapping.items.isEmpty) return;
     final ready = mapping;
-    final confirmed = await showItineraryPreview(
+    final selected = await showItineraryPreview(
       context,
       items: ready.items,
       skipped: ready.skippedDuplicates,
       suggest: suggest,
       formatDay: formatScheduleDay,
     );
-    if (!confirmed || !mounted) return;
+    if (selected == null || selected.isEmpty || !mounted) return;
     try {
       await _service.addItems(
         _groupId,
-        ready.items,
+        selected,
         status: suggest
             ? ScheduleItemStatus.suggested
             : ScheduleItemStatus.approved,
         sourceDestination: dest.name,
       );
       if (!mounted) return;
-      setState(() => _selectedDayKey = ready.items.first.dayKey);
-      final n = ready.items.length;
+      setState(() => _selectedDayKey = selected.first.dayKey);
+      final n = selected.length;
       final skipped = ready.skippedDuplicates;
       final noun = n == 1 ? 'item' : 'items';
       ScaffoldMessenger.of(context).showSnackBar(
