@@ -2,7 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const fetch = require('node-fetch');
 const { createGeminiClient } = require('./geminiClient');
-const { createRecommendationDataLoader } = require('./recommendationData');
+const { createRecommendationDataLoader, createRecommendationStore } = require('./recommendationData');
 const { rateLimit, MemoryStore } = require('express-rate-limit');
 const {
   createAuthenticateMiddleware,
@@ -199,6 +199,8 @@ const defaultRecommendationDeps = {
   verifyIdToken: (header) => require('./firebaseAdmin').verifyIdTokenFromHeader(header),
   loadRawData: async (args) =>
     createRecommendationDataLoader(await require('./firebaseAdmin').getFirestore()).loadRawData(args),
+  saveRecommendation: async (args) =>
+    createRecommendationStore(await require('./firebaseAdmin').getFirestore()).saveRecommendation(args),
   geminiClient: { generateRecommendation: (args) => createGeminiClient().generateRecommendation(args) },
 };
 let recommendationDeps = defaultRecommendationDeps;

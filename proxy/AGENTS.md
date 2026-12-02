@@ -73,6 +73,10 @@ call by accident, and CI (which has neither) always skips it. See
 - `POST /recommendations` must verify the Firebase ID token before any
   Firestore or Gemini work and take the uid only from the verified token. Never
   forward upstream error text, `raw`, or tokens to the client or logs.
+- A validated recommendation is written to
+  `groups/{groupId}/previousRecommendations` before the reply (`{ok, id, data,
+  createdAt}`); a failed write answers `persist_failed` (503). Never store raw
+  model text.
 - Keep `/recommendations` rate-limited with `express-rate-limit` middleware in
   the route chain (per-IP first, per-uid after auth): each call spends Gemini
   quota, and CodeQL's `js/missing-rate-limiting` fails CI on an authorized
