@@ -429,6 +429,7 @@ void main() {
         find.widgetWithText(TextField, 'Hotel name'),
         'My stay',
       );
+      await tester.ensureVisible(find.text('Add map location (optional)'));
       await tester.tap(find.text('Add map location (optional)'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Find location'));
