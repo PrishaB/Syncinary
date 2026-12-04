@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../models/trip_location.dart';
 
 class Airport {
   const Airport({
@@ -7,12 +8,14 @@ class Airport {
     required this.name,
     required this.address,
     this.attributions = const [],
+    this.location,
   });
 
   final String code;
   final String name;
   final String address;
   final List<String> attributions;
+  final TripLocation? location;
   String get label => '$name ($code)';
 }
 
@@ -50,6 +53,7 @@ class AirportService {
         code: code,
         name: raw['name'] as String,
         address: raw['address'] as String,
+        location: TripLocation.fromMap(raw),
         attributions: (raw['attributions'] as List? ?? [])
             .map((a) => a['provider'] as String? ?? '')
             .where((a) => a.isNotEmpty)

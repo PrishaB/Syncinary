@@ -3,6 +3,10 @@ import '../widgets/page_body.dart';
 import '../models/group.dart';
 import '../models/schedule.dart';
 import '../models/trip_location.dart';
+import '../models/hotel_selection.dart';
+import '../services/search_location_service.dart';
+import '../services/hotel_place_service.dart';
+import '../services/city_service.dart';
 import '../services/place_service.dart';
 import '../models/recommendation.dart';
 import '../services/recommendation_service.dart';
@@ -81,6 +85,9 @@ class ScheduleBuilderPage extends StatefulWidget {
     ScheduleService? service,
     this.placeService,
     this.searchService,
+    this.searchLocationService,
+    this.hotelPlaceService,
+    this.cityService,
     RecommendationService? recommendationService,
   }) : _service = service,
        _recommendationService = recommendationService;
@@ -89,6 +96,9 @@ class ScheduleBuilderPage extends StatefulWidget {
   final ScheduleService? _service;
   final PlaceService? placeService;
   final AmadeusService? searchService;
+  final SearchLocationService? searchLocationService;
+  final HotelPlaceService? hotelPlaceService;
+  final CityService? cityService;
   final RecommendationService? _recommendationService;
 
   @override
@@ -97,6 +107,9 @@ class ScheduleBuilderPage extends StatefulWidget {
 
 class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
   late final ScheduleService _service = widget._service ?? ScheduleService();
+  late final SearchLocationService _searchLocations =
+      widget.searchLocationService ??
+      SearchLocationService(hotels: widget.hotelPlaceService);
   late final RecommendationService _recommendationService =
       widget._recommendationService ?? RecommendationService();
 
@@ -112,6 +125,12 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
     // Clear out days left empty (only the admin may delete days). Best
     // effort: empty days are hidden on the page anyway.
     if (_isAdmin) _service.removeEmptyDays(_groupId).catchError((_) {});
+  }
+
+  @override
+  void dispose() {
+    if (widget.searchLocationService == null) _searchLocations.dispose();
+    super.dispose();
   }
 
   /// The day shown in the Day Plan panel. Null, or a day that has since been
@@ -273,9 +292,12 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
         builder: (_) => itinerary_builder(
           initialSearchType: searchType,
           onFlightSelected: _addSelectedFlight,
+          onHotelSelected: _addSelectedHotel,
           onFlightFlowCompleted: _returnToItinerary,
           onReturnToItinerary: _returnToItinerary,
           suggestFlight: !_isAdmin,
+          suggestHotel: !_isAdmin,
+          cityService: widget.cityService,
           service: widget.searchService,
         ),
       ),
@@ -333,12 +355,14 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
 
       final suggest = !_isAdmin;
 
+      final location = await _searchLocations.flightArrival(offer);
       await _service.addItem(
         _groupId,
         date: date,
         type: ScheduleItemType.flight,
         title: title,
         details: details,
+        location: location,
         status: suggest
             ? ScheduleItemStatus.suggested
             : ScheduleItemStatus.approved,
@@ -362,6 +386,49 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
     } catch (e) {
       rethrow;
     }
+  }
+
+  Future<void> _addSelectedHotel(HotelSelection selection) async {
+    if (!selection.checkOut.isAfter(selection.checkIn)) {
+      throw ArgumentError('Check-out must be after check-in.');
+    }
+    final hotel = selection.hotel;
+    final name = hotel['name']?.toString().trim() ?? '';
+    if (name.isEmpty) throw ArgumentError('Hotel name is missing.');
+    final location = await _searchLocations.hotel(hotel, selection.destination);
+    final rate = hotel['rate_per_night'];
+    final price = rate is Map ? rate['lowest'] : null;
+    final suggest = !_isAdmin;
+    await _service.addItem(
+      _groupId,
+      date: selection.checkIn,
+      type: ScheduleItemType.hotel,
+      title: name.length > scheduleItemTitleMaxLength
+          ? name.substring(0, scheduleItemTitleMaxLength)
+          : name,
+      details: [
+        'Check-in: ${scheduleDayKey(selection.checkIn)}',
+        'Check-out: ${scheduleDayKey(selection.checkOut)}',
+        'Adults: ${selection.adults}',
+        if (location.address.isNotEmpty) 'Address: ${location.address}',
+        if (price != null) 'Listed price per night: $price',
+      ].join('\n'),
+      status: suggest
+          ? ScheduleItemStatus.suggested
+          : ScheduleItemStatus.approved,
+      location: location,
+    );
+    if (!mounted) return;
+    setState(() => _selectedDayKey = scheduleDayKey(selection.checkIn));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          suggest
+              ? 'Hotel suggested for admin approval.'
+              : 'Hotel added to itinerary!',
+        ),
+      ),
+    );
   }
 
   /// Adds an item on the date picked in the dialog (defaulting to the day open

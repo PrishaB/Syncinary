@@ -56,7 +56,7 @@ gcloud secrets add-iam-policy-binding SERPAPI_KEY --project="$PROJECT" \
   --member="serviceAccount:$RUNTIME" --role=roles/secretmanager.secretAccessor
 ```
 
-Airport name/city search also requires **Places API (New)** enabled in the
+Airport search, city suggestions and hotel location lookup require **Places API (New)** enabled in the
 Google Cloud project that owns the Maps key. Create a Secret Manager secret
 named `GOOGLE_MAPS_API_KEY` in `syncinary-48881` containing that key, then run:
 
@@ -71,6 +71,23 @@ restrictions do not work for these server requests. For local development,
 set `GOOGLE_MAPS_API_KEY` in `proxy/.env` and start the proxy with
 `node --env-file=.env server.js`. Cloud Run reads Secret Manager, not `.env`.
 See Google's [Places setup guide](https://developers.google.com/maps/documentation/places/web-service/get-api-key).
+
+Hotel destination entry uses `/cities?q=...` for Google Maps city autocomplete,
+restricted to the `(cities)` type collection. Selecting a city preserves its
+state/region and country in the hotel search query. Free-text city searches
+still work if suggestions are unavailable. After choosing stay dates, `/hotels`
+uses SerpApi Google Hotels to return properties and prices in that city.
+`/hotel-places?q=...` is used only to resolve a chosen property's location if
+the hotel result lacks coordinates.
+
+Adding a searched hotel saves its check-in day, check-out date, guest count,
+listed nightly price and property coordinates. If the hotel response omits
+coordinates, a Google Places lookup must uniquely match its name in the
+searched destination before it can be saved. Flights save the final arrival
+airport's coordinates; `/airports` returns catalog coordinates for exact IATA
+codes without a Google request. A failed location lookup leaves the result
+available to retry without creating an unmapped itinerary entry. Members'
+selections remain suggestions until the admin approves them.
 
 The workflow injects the latest secret version into the running container.
 After rotating it, deploy a new release to replace running instances.

@@ -12,6 +12,9 @@ import '../widgets/settings_panel.dart';
 import '../widgets/page_body.dart';
 import '../services/airport_service.dart';
 import '../widgets/airport_search_field.dart';
+import '../widgets/hotel_search_field.dart';
+import '../models/hotel_selection.dart';
+import '../services/city_service.dart';
 
 enum SearchType { flights, hotels }
 
@@ -20,6 +23,9 @@ class itinerary_builder extends StatefulWidget {
     super.key,
     this.initialSearchType = SearchType.flights,
     this.onFlightSelected,
+    this.onHotelSelected,
+    this.suggestHotel = false,
+    this.cityService,
     this.onFlightFlowCompleted,
     this.onReturnToItinerary,
     this.suggestFlight = false,
@@ -29,6 +35,9 @@ class itinerary_builder extends StatefulWidget {
   /// Which search form opens first.
   final SearchType initialSearchType;
   final Future<void> Function(Map<String, dynamic>)? onFlightSelected;
+  final Future<void> Function(HotelSelection)? onHotelSelected;
+  final bool suggestHotel;
+  final CityService? cityService;
   final VoidCallback? onFlightFlowCompleted;
   final VoidCallback? onReturnToItinerary;
   final bool suggestFlight;
@@ -113,15 +122,9 @@ class _itineraryState extends State<itinerary_builder> {
             ),
             const SizedBox(height: 24),
             if (_isHotel)
-              TextField(
-                key: const ValueKey('hotel-destination'),
+              HotelSearchField(
                 controller: _hotelController,
-                style: AppTextStyles.of(context).body,
-                decoration: AppDecorations.inputDecoration(
-                  context,
-                  label: 'City or destination',
-                  prefixIcon: Icons.location_on_outlined,
-                ),
+                service: widget.cityService,
               )
             else ...[
               AirportSearchField(
@@ -200,12 +203,23 @@ class _itineraryState extends State<itinerary_builder> {
                   : '${_isHotel ? 'Check-out' : 'Return'}: ${_formatDate(_returnDate!)}',
               isSet: _returnDate != null,
               onTap: () async {
-                final firstAvailable = _departureDate ?? DateTime.now();
+                final departure = _departureDate ?? DateTime.now();
+                final firstAvailable = _isHotel
+                    ? DateTime(
+                        departure.year,
+                        departure.month,
+                        departure.day + 1,
+                      )
+                    : departure;
                 final picked = await showDatePicker(
                   context: context,
-                  initialDate: _returnDate ?? firstAvailable,
+                  initialDate:
+                      _returnDate != null &&
+                          !_returnDate!.isBefore(firstAvailable)
+                      ? _returnDate
+                      : firstAvailable,
                   firstDate: firstAvailable,
-                  lastDate: DateTime.now().add(const Duration(days: 365)),
+                  lastDate: DateTime.now().add(const Duration(days: 366)),
                 );
                 if (picked != null) setState(() => _returnDate = picked);
               },
@@ -519,6 +533,9 @@ class _itineraryState extends State<itinerary_builder> {
     if (_isHotel && _returnDate == null) {
       return _showValidation('Choose a check-out date.', 1);
     }
+    if (_isHotel && !_returnDate!.isAfter(_departureDate!)) {
+      return _showValidation('Check-out must be after check-in.', 1);
+    }
     return true;
   }
 
@@ -558,6 +575,13 @@ class _itineraryState extends State<itinerary_builder> {
         MaterialPageRoute(
           builder: (_) => HotelSearch(
             initialResults: results,
+            checkIn: _departureDate,
+            checkOut: _returnDate,
+            destination: _hotelController.text.trim(),
+            adults: _passengers,
+            onHotelSelected: widget.onHotelSelected,
+            onHotelFlowCompleted: widget.onReturnToItinerary,
+            suggestHotel: widget.suggestHotel,
             onReturnToItinerary: widget.onReturnToItinerary,
             searchSummary:
                 '${_hotelController.text.trim()} · '

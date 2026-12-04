@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -13,7 +14,11 @@ import 'package:syncinary/pages/flight_search.dart';
 import 'package:syncinary/pages/hotel_search.dart';
 import 'package:syncinary/pages/itinerary_builder.dart';
 import 'package:syncinary/pages/schedule_builder_page.dart';
+import 'package:syncinary/pages/trip_map_page.dart';
 import 'package:syncinary/services/airport_service.dart';
+import 'package:syncinary/services/city_service.dart';
+import 'package:syncinary/services/search_location_service.dart';
+import 'package:syncinary/models/schedule.dart';
 import 'package:syncinary/services/recommendation_service.dart';
 import 'package:syncinary/services/schedule_service.dart';
 import 'package:syncinary/theme/app_theme.dart';
@@ -41,7 +46,12 @@ Map<String, dynamic> _flight({bool returning = false}) => {
 
 class _SearchService extends AmadeusService {
   List<dynamic> hotelResults = [
-    {'name': 'Test Hotel'},
+    {
+      'name': 'Test Hotel',
+      'gps_coordinates': {'latitude': 41.88, 'longitude': -87.63},
+      'address': 'Chicago',
+      'rate_per_night': {'lowest': '\$150'},
+    },
   ];
   String? hotelLocation;
   int? hotelAdults;
@@ -109,6 +119,41 @@ class _SearchService extends AmadeusService {
 
 Widget _wrap(Widget child) => MaterialApp(theme: buildAppTheme(), home: child);
 
+class _OfflineTiles extends TileProvider {
+  @override
+  ImageProvider getImage(
+    TileCoordinates coordinates,
+    TileLayer options,
+  ) => MemoryImage(
+    base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    ),
+  );
+}
+
+Future<void> _verifyMap(WidgetTester tester, ScheduleService service) async {
+  final planner = tester.widget<ScheduleBuilderPage>(
+    find.byType(ScheduleBuilderPage),
+  );
+  final context = tester.element(find.byType(ScheduleBuilderPage));
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => TripMapPage(
+        group: planner.group,
+        service: service,
+        tileProvider: _OfflineTiles(),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  final items = await service.itemsStream('trip').first;
+  for (final item in items) {
+    expect(find.byKey(ValueKey('marker-${item.id}')), findsOneWidget);
+  }
+  await tester.pageBack();
+  await tester.pumpAndSettle();
+}
+
 Future<void> _tap(WidgetTester tester, String label) async {
   final target = find.text(label).last;
   await tester.ensureVisible(target);
@@ -118,8 +163,10 @@ Future<void> _tap(WidgetTester tester, String label) async {
 
 Future<({ScheduleService service, State plannerState})> _openPlanner(
   WidgetTester tester,
-  AmadeusService searchService,
-) async {
+  AmadeusService searchService, {
+  GroupRole role = GroupRole.admin,
+  SearchLocationService? locations,
+}) async {
   final service = ScheduleService(
     firestore: FakeFirebaseFirestore(),
     auth: MockFirebaseAuth(signedIn: true, mockUser: MockUser(uid: 'me')),
@@ -132,7 +179,7 @@ Future<({ScheduleService service, State plannerState})> _openPlanner(
         id: 'me',
         username: 'Me',
         email: 'me@example.com',
-        role: GroupRole.admin,
+        role: role,
       ),
     ],
   );
@@ -164,6 +211,36 @@ Future<({ScheduleService service, State plannerState})> _openPlanner(
         group: group,
         service: service,
         searchService: searchService,
+        searchLocationService:
+            locations ??
+            SearchLocationService(
+              airports: AirportService(
+                client: MockClient((request) async {
+                  final code = request.url.queryParameters['q'];
+                  return http.Response(
+                    jsonEncode({
+                      'source': 'OurAirports',
+                      'airports': [
+                        {
+                          'code': code,
+                          'name': '$code Airport',
+                          'address': '',
+                          'latitude': code == 'SFO' ? 37.62 : 41.98,
+                          'longitude': code == 'SFO' ? -122.38 : -87.90,
+                        },
+                      ],
+                    }),
+                    200,
+                  );
+                }),
+              ),
+            ),
+        cityService: CityService(
+          client: MockClient((request) async {
+            expect(request.url.path, '/cities');
+            return http.Response('{"cities":["Chicago, IL, USA"]}', 200);
+          }),
+        ),
         recommendationService: advisor,
       ),
     ),
@@ -238,11 +315,71 @@ void main() {
         expect(find.byType(Dialog), findsNothing);
         final items = await service.itemsStream('trip').first;
         expect(items.length, roundTrip ? 2 : 1);
+        expect(items.first.location?.name, 'SFO Airport');
+        expect(items.first.location?.latitude, 37.62);
+        if (roundTrip) expect(items.last.location?.name, 'ORD Airport');
         expect(find.text(items.last.title), findsOneWidget);
+        await _verifyMap(tester, service);
         // The earlier group route is still available via the planner's Back.
         await tester.pageBack();
         await tester.pumpAndSettle();
         expect(find.text('Group screen'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final role in [GroupRole.admin, GroupRole.user]) {
+    testWidgets(
+      '[202-2] searched hotels save stay details and appear on the map for ${role.name}',
+      (tester) async {
+        final search = _SearchService();
+        final (:service, :plannerState) = await _openPlanner(
+          tester,
+          search,
+          role: role,
+        );
+        // Exercise the search button inside the existing manual hotel form too.
+        if (role == GroupRole.admin) await _tap(tester, 'Add Hotel');
+        await _tap(tester, 'Search hotels');
+        await tester.enterText(
+          find.byKey(const ValueKey('hotel-destination')),
+          'Chicago',
+        );
+        await tester.pump(const Duration(milliseconds: 450));
+        await tester.pumpAndSettle();
+        expect(find.text('Test Hotel'), findsNothing);
+        await _tap(tester, 'Chicago, IL, USA');
+        await _tap(tester, 'Continue');
+        await _tap(tester, 'Choose check-in date');
+        await _tap(tester, 'OK');
+        await _tap(tester, 'Choose check-out date');
+        await _tap(tester, 'OK');
+        await _tap(tester, 'Continue');
+        await _tap(tester, 'Search Hotels');
+        expect(search.hotelLocation, 'Chicago, IL, USA');
+        expect(find.text('Test Hotel'), findsOneWidget);
+        await _tap(
+          tester,
+          role == GroupRole.admin ? 'Add hotel to itinerary' : 'Suggest hotel',
+        );
+        expect(
+          tester.state(find.byType(ScheduleBuilderPage)),
+          same(plannerState),
+        );
+        expect(find.byType(Dialog), findsNothing);
+        final item = (await service.itemsStream('trip').first).single;
+        expect(item.type, ScheduleItemType.hotel);
+        expect(item.title, 'Test Hotel');
+        expect(item.day, search.checkIn);
+        expect(item.details, contains('Check-out: ${search.checkOut}'));
+        expect(item.details, contains('Adults: 1'));
+        expect(item.details, contains('Listed price per night: \$150'));
+        expect(item.location?.latitude, 41.88);
+        expect(item.location?.longitude, -87.63);
+        expect(item.isSuggestion, role == GroupRole.user);
+        if (item.isSuggestion) await service.approveItem('trip', item.id);
+        await _verifyMap(tester, service);
         expect(tester.takeException(), isNull);
       },
     );
@@ -377,7 +514,7 @@ void main() {
       expect(service.checkIn, isNotNull);
       expect(service.checkOut, isNotNull);
       expect(
-        find.textContaining('nothing is booked or added automatically'),
+        find.textContaining('Open hotel search from your group’s itinerary'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

@@ -5,6 +5,8 @@
 !package-lock.json
 !server.js
 !airports.js
+!cities.js
+!hotelPlaces.js
 !places.js
 !firebaseAdmin.js
 !geminiClient.js
