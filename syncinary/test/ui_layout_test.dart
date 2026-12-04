@@ -408,6 +408,7 @@ void main() {
           ),
           'schedule',
         );
+        expect(find.text('Map View').hitTestable(), findsOneWidget);
         for (final action in [
           'Search flights',
           'Add Flight',
@@ -417,6 +418,7 @@ void main() {
           await tester.ensureVisible(find.text(action));
           await tester.pumpAndSettle();
           expect(find.text(action).hitTestable(), findsOneWidget);
+          expect(find.text('Map View').hitTestable(), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
         await _capture(

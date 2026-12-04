@@ -556,96 +556,93 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
                       ? null
                       : (item) => _discardSuggestion(item, reject: false),
                 );
-                final preferencesLink = Align(
-                  alignment: Alignment.centerRight,
-                  child: OutlinedButton.icon(
-                    onPressed: _openGroupPreferences,
-                    icon: const Icon(Icons.bar_chart_rounded),
-                    label: const Text('Group Preferences'),
+                final toolbarButtonStyle = OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 14,
                   ),
                 );
-                final mapView = Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => TripMapPage(
-                          group: widget.group,
-                          service: _service,
-                          placeService: widget.placeService,
-                        ),
+                final preferencesLink = OutlinedButton.icon(
+                  style: toolbarButtonStyle,
+                  onPressed: _openGroupPreferences,
+                  icon: const Icon(Icons.bar_chart_rounded),
+                  label: const Text('Group Preferences'),
+                );
+                final mapView = OutlinedButton.icon(
+                  style: toolbarButtonStyle,
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => TripMapPage(
+                        group: widget.group,
+                        service: _service,
+                        placeService: widget.placeService,
                       ),
                     ),
-                    icon: Icon(
-                      Icons.map_outlined,
-                      color: AppColors.of(context).accentEnd,
-                    ),
-                    label: Text(
-                      'Map View',
-                      style: AppTextStyles.of(
-                        context,
-                      ).body.copyWith(color: AppColors.of(context).accentEnd),
-                    ),
                   ),
+                  icon: const Icon(Icons.map_outlined),
+                  label: const Text('Map View'),
                 );
 
                 return LayoutBuilder(
                   builder: (context, constraints) {
-                    const padding = EdgeInsets.fromLTRB(20, 24, 20, 32);
-                    if (constraints.maxWidth >=
+                    final wide =
+                        constraints.maxWidth >=
                         _wideBreakpoint *
-                            MediaQuery.textScalerOf(context).scale(1)) {
-                      return SingleChildScrollView(
-                        padding: padding,
-                        child: Column(
-                          children: [
-                            preferencesLink,
-                            const SizedBox(height: 16),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(child: advisor),
-                                const SizedBox(width: 16),
-                                Expanded(child: dayPlan),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
+                            MediaQuery.textScalerOf(context).scale(1);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 12,
+                            runSpacing: 8,
+                            children: [mapView, preferencesLink],
+                          ),
+                        ),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                            child: wide
+                                ? Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(child: advisor),
+                                      const SizedBox(width: 16),
+                                      Expanded(child: dayPlan),
+                                      const SizedBox(width: 16),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            addPanel,
+                                            const SizedBox(height: 16),
+                                            suggestionsPanel,
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
                                     children: [
                                       addPanel,
-                                      const SizedBox(height: 16),
+                                      const SizedBox(height: 20),
                                       suggestionsPanel,
+                                      const SizedBox(height: 20),
+                                      dayPlan,
+                                      const SizedBox(height: 20),
+                                      advisor,
                                     ],
                                   ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            mapView,
-                          ],
+                          ),
                         ),
-                      );
-                    }
-                    return SingleChildScrollView(
-                      padding: padding,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          preferencesLink,
-                          const SizedBox(height: 16),
-                          addPanel,
-                          const SizedBox(height: 20),
-                          suggestionsPanel,
-                          const SizedBox(height: 20),
-                          dayPlan,
-                          const SizedBox(height: 20),
-                          advisor,
-                          const SizedBox(height: 12),
-                          mapView,
-                        ],
-                      ),
+                      ],
                     );
                   },
                 );

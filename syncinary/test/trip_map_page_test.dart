@@ -114,13 +114,27 @@ void main() {
   );
 
   testWidgets(
-    '[202-1] planner opens map and returns without losing the schedule',
+    '[202-1] map stays reachable while scrolling a long itinerary and returns to the schedule',
     (tester) async {
+      for (var i = 0; i < 25; i++) {
+        await add('Activity $i', '2026-10-25', ScheduleItemType.activity, null);
+      }
       await tester.pumpWidget(
         app(ScheduleBuilderPage(group: group, service: service)),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Map View'));
+      final mapButton = find.text('Map View');
+      expect(mapButton.hitTestable(), findsOneWidget);
+      final initialPosition = tester.getTopLeft(mapButton);
+      final scrollable = find.byType(Scrollable).first;
+      await tester.drag(scrollable, const Offset(0, -1200));
+      await tester.pumpAndSettle();
+      expect(
+        tester.state<ScrollableState>(scrollable).position.pixels,
+        greaterThan(0),
+      );
+      expect(mapButton.hitTestable(), findsOneWidget);
+      expect(tester.getTopLeft(mapButton), initialPosition);
       await tester.tap(find.text('Map View'));
       await tester.pumpAndSettle();
       expect(find.text('Trip Map'), findsOneWidget);
@@ -128,6 +142,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Schedule Builder'), findsOneWidget);
+      expect(find.text('Activity 24'), findsOneWidget);
     },
   );
 
