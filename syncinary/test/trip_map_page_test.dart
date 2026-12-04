@@ -423,6 +423,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Add Hotel'));
       await tester.tap(find.text('Add Hotel'));
       await tester.pumpAndSettle();
       await tester.enterText(

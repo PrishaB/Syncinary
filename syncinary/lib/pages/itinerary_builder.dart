@@ -21,6 +21,7 @@ class itinerary_builder extends StatefulWidget {
     this.initialSearchType = SearchType.flights,
     this.onFlightSelected,
     this.onFlightFlowCompleted,
+    this.onReturnToItinerary,
     this.suggestFlight = false,
     this.service,
   });
@@ -29,6 +30,7 @@ class itinerary_builder extends StatefulWidget {
   final SearchType initialSearchType;
   final Future<void> Function(Map<String, dynamic>)? onFlightSelected;
   final VoidCallback? onFlightFlowCompleted;
+  final VoidCallback? onReturnToItinerary;
   final bool suggestFlight;
   final AmadeusService? service;
 
@@ -556,6 +558,7 @@ class _itineraryState extends State<itinerary_builder> {
         MaterialPageRoute(
           builder: (_) => HotelSearch(
             initialResults: results,
+            onReturnToItinerary: widget.onReturnToItinerary,
             searchSummary:
                 '${_hotelController.text.trim()} · '
                 '${_formatDate(_departureDate!)} – ${_formatDate(_returnDate!)} · '

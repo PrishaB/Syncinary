@@ -40,6 +40,9 @@ Map<String, dynamic> _flight({bool returning = false}) => {
 };
 
 class _SearchService extends AmadeusService {
+  List<dynamic> hotelResults = [
+    {'name': 'Test Hotel'},
+  ];
   String? hotelLocation;
   int? hotelAdults;
   String? checkIn;
@@ -74,9 +77,7 @@ class _SearchService extends AmadeusService {
     hotelAdults = adults;
     checkIn = checkInDate;
     checkOut = checkOutDate;
-    return [
-      {'name': 'Test Hotel'},
-    ];
+    return hotelResults;
   }
 
   @override
@@ -115,62 +116,75 @@ Future<void> _tap(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+Future<({ScheduleService service, State plannerState})> _openPlanner(
+  WidgetTester tester,
+  AmadeusService searchService,
+) async {
+  final service = ScheduleService(
+    firestore: FakeFirebaseFirestore(),
+    auth: MockFirebaseAuth(signedIn: true, mockUser: MockUser(uid: 'me')),
+  );
+  final group = Group(
+    id: 'trip',
+    name: 'Test Trip',
+    members: [
+      GroupMember(
+        id: 'me',
+        username: 'Me',
+        email: 'me@example.com',
+        role: GroupRole.admin,
+      ),
+    ],
+  );
+  final advisor = RecommendationService(
+    client: MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'ok': false,
+          'error': 'empty_payload',
+          'message': 'No recommendations',
+        }),
+        422,
+      ),
+    ),
+    idTokenProvider: () async => null,
+  );
+  final navigator = GlobalKey<NavigatorState>();
+  // Keep a group route below the planner to catch over-popping to home.
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: buildAppTheme(),
+      navigatorKey: navigator,
+      home: const Scaffold(body: Text('Group screen')),
+    ),
+  );
+  navigator.currentState!.push(
+    MaterialPageRoute<void>(
+      builder: (_) => ScheduleBuilderPage(
+        group: group,
+        service: service,
+        searchService: searchService,
+        recommendationService: advisor,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  final plannerState = tester.state(find.byType(ScheduleBuilderPage));
+  return (service: service, plannerState: plannerState);
+}
+
 void main() {
   for (final roundTrip in [false, true]) {
     testWidgets(
       '[101-3] Saving the ${roundTrip ? 'return' : 'one-way'} flight returns to the existing itinerary',
       (tester) async {
-        final service = ScheduleService(
-          firestore: FakeFirebaseFirestore(),
-          auth: MockFirebaseAuth(signedIn: true, mockUser: MockUser(uid: 'me')),
+        final (:service, :plannerState) = await _openPlanner(
+          tester,
+          _SearchService(),
         );
-        final group = Group(
-          id: 'trip',
-          name: 'Test Trip',
-          members: [
-            GroupMember(
-              id: 'me',
-              username: 'Me',
-              email: 'me@example.com',
-              role: GroupRole.admin,
-            ),
-          ],
-        );
-        final advisor = RecommendationService(
-          client: MockClient(
-            (_) async => http.Response(
-              jsonEncode({
-                'ok': false,
-                'error': 'empty_payload',
-                'message': 'No recommendations',
-              }),
-              422,
-            ),
-          ),
-          idTokenProvider: () async => null,
-        );
-        final navigator = GlobalKey<NavigatorState>();
-        // Keep a group route below the planner to catch over-popping to home.
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: buildAppTheme(),
-            navigatorKey: navigator,
-            home: const Scaffold(body: Text('Group screen')),
-          ),
-        );
-        navigator.currentState!.push(
-          MaterialPageRoute<void>(
-            builder: (_) => ScheduleBuilderPage(
-              group: group,
-              service: service,
-              searchService: _SearchService(),
-              recommendationService: advisor,
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        final plannerState = tester.state(find.byType(ScheduleBuilderPage));
-        await _tap(tester, 'Add Flight');
+        if (roundTrip) {
+          await _tap(tester, 'Add Flight');
+        }
         await _tap(tester, 'Search flights');
 
         // Select confirmed airports without calling the external suggestions API.
@@ -226,6 +240,59 @@ void main() {
         expect(items.length, roundTrip ? 2 : 1);
         expect(find.text(items.last.title), findsOneWidget);
         // The earlier group route is still available via the planner's Back.
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('Group screen'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final fromManualForm in [false, true]) {
+    testWidgets(
+      '[101-3] Hotel results return to the existing itinerary ${fromManualForm ? "from a manual form with no results" : "from direct search"}',
+      (tester) async {
+        final searchService = _SearchService();
+        if (fromManualForm) searchService.hotelResults = [];
+        final (:service, :plannerState) = await _openPlanner(
+          tester,
+          searchService,
+        );
+        if (fromManualForm) {
+          await _tap(tester, 'Add Hotel');
+        }
+        await _tap(tester, 'Search hotels');
+        expect(find.byType(AirportSearchField), findsNothing);
+        await tester.enterText(
+          find.byKey(const ValueKey('hotel-destination')),
+          'Chicago',
+        );
+        await _tap(tester, 'Continue');
+        await _tap(tester, 'Choose check-in date');
+        await _tap(tester, 'OK');
+        await _tap(tester, 'Choose check-out date');
+        await _tap(tester, 'OK');
+        await _tap(tester, 'Continue');
+        await _tap(tester, 'Search Hotels');
+        expect(find.byType(HotelSearch), findsOneWidget);
+        expect(
+          find.text(fromManualForm ? 'No hotels found.' : 'Test Hotel'),
+          findsOneWidget,
+        );
+        // The return action is visible without scrolling the results.
+        expect(find.text('Back to itinerary').hitTestable(), findsOneWidget);
+        await _tap(tester, 'Back to itinerary');
+        expect(
+          tester.state(find.byType(ScheduleBuilderPage)),
+          same(plannerState),
+        );
+        expect(find.byType(HotelSearch, skipOffstage: false), findsNothing);
+        expect(
+          find.byType(itinerary_builder, skipOffstage: false),
+          findsNothing,
+        );
+        expect(find.byType(Dialog), findsNothing);
+        expect(await service.itemsStream('trip').first, isEmpty);
         await tester.pageBack();
         await tester.pumpAndSettle();
         expect(find.text('Group screen'), findsOneWidget);

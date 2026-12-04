@@ -357,6 +357,7 @@ void main() {
         await _capture(tester, '${brightness.name}-${viewport.name}-travelers');
         await show(
           HotelSearch(
+            onReturnToItinerary: () {},
             initialResults: [
               {
                 'name': 'The Waterfront Hotel and Gardens',
@@ -368,6 +369,7 @@ void main() {
             ],
           ),
           'hotels',
+          action: 'Back to itinerary',
         );
         await show(
           flight_search(
@@ -405,6 +407,21 @@ void main() {
             recommendationService: advisor,
           ),
           'schedule',
+        );
+        for (final action in [
+          'Search flights',
+          'Add Flight',
+          'Search hotels',
+          'Add Hotel',
+        ]) {
+          await tester.ensureVisible(find.text(action));
+          await tester.pumpAndSettle();
+          expect(find.text(action).hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+        await _capture(
+          tester,
+          '${brightness.name}-${viewport.name}-add-to-trip',
         );
         await show(
           TripExpensesPage(

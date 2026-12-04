@@ -265,8 +265,7 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
     }
   }
 
-  /// Opens the relevant search while keeping the manual item form underneath,
-  /// so returning from search preserves any details already entered.
+  /// Opens search, preserving any manual item form already open underneath.
   void _openSearch(SearchType searchType) {
     Navigator.push(
       context,
@@ -274,7 +273,8 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
         builder: (_) => itinerary_builder(
           initialSearchType: searchType,
           onFlightSelected: _addSelectedFlight,
-          onFlightFlowCompleted: _returnFromFlightSearch,
+          onFlightFlowCompleted: _returnToItinerary,
+          onReturnToItinerary: _returnToItinerary,
           suggestFlight: !_isAdmin,
           service: widget.searchService,
         ),
@@ -282,11 +282,11 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
     );
   }
 
-  void _returnFromFlightSearch() {
+  void _returnToItinerary() {
     if (!mounted) return;
     final itineraryRoute = ModalRoute.of(context);
     if (itineraryRoute == null) return;
-    // Close the results, search form, and underlying Add Flight dialog while
+    // Close the results, search form, and any underlying manual-entry dialog while
     // keeping this itinerary and any earlier group routes in place.
     Navigator.of(context).popUntil((route) => route == itineraryRoute);
   }
@@ -541,6 +541,7 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
                 final addPanel = _AddToTripPanel(
                   suggest: !isAdmin,
                   onAdd: (type) => _addItem(type, selectedDay),
+                  onSearch: _openSearch,
                 );
                 final suggestionsPanel = _SuggestionsPanel(
                   suggestions: suggestions,
@@ -1051,14 +1052,18 @@ class _SuggestionsPanel extends StatelessWidget {
   }
 }
 
-/// The three ways to add to the trip. Each opens a form that asks for the
-/// date along with the details. The admin's result shows up in the Day Plan;
-/// a member's ([suggest]) goes to Suggestions.
+/// Search and manual entry sit together for flights and hotels. The admin's
+/// additions show up in the Day Plan; a member's ([suggest]) go to Suggestions.
 class _AddToTripPanel extends StatelessWidget {
-  const _AddToTripPanel({required this.suggest, required this.onAdd});
+  const _AddToTripPanel({
+    required this.suggest,
+    required this.onAdd,
+    required this.onSearch,
+  });
 
   final bool suggest;
   final ValueChanged<ScheduleItemType> onAdd;
+  final ValueChanged<SearchType> onSearch;
 
   static const _order = [
     ScheduleItemType.activity,
@@ -1075,11 +1080,49 @@ class _AddToTripPanel extends StatelessWidget {
           : 'Pick a date and the details — it shows up in the Day Plan.',
       children: [
         for (final type in _order)
-          _AddTile(
-            icon: _typeInfo(type).icon,
-            label:
-                '${suggest ? 'Suggest' : 'Add'} ${_capitalized(_typeInfo(type).noun)}',
-            onTap: () => onAdd(type),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final manual = _AddTile(
+                icon: _typeInfo(type).icon,
+                label:
+                    '${suggest ? 'Suggest' : 'Add'} ${_capitalized(_typeInfo(type).noun)}',
+                description: type == ScheduleItemType.activity
+                    ? null
+                    : 'Enter manually',
+                onTap: () => onAdd(type),
+              );
+              if (type == ScheduleItemType.activity) return manual;
+              final search = _AddTile(
+                icon: Icons.search_rounded,
+                label: type == ScheduleItemType.flight
+                    ? 'Search flights'
+                    : 'Search hotels',
+                description: 'Compare options',
+                prominent: true,
+                onTap: () => onSearch(
+                  type == ScheduleItemType.flight
+                      ? SearchType.flights
+                      : SearchType.hotels,
+                ),
+              );
+              if (constraints.maxWidth <
+                  280 * MediaQuery.textScalerOf(context).scale(1)) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [search, manual],
+                );
+              }
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: search),
+                    const SizedBox(width: 10),
+                    Expanded(child: manual),
+                  ],
+                ),
+              );
+            },
           ),
       ],
     );
@@ -1284,14 +1327,20 @@ class _AddTile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.description,
+    this.prominent = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final String? description;
+  final bool prominent;
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final styles = AppTextStyles.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
@@ -1301,17 +1350,61 @@ class _AddTile extends StatelessWidget {
           onTap: onTap,
           child: Ink(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: _innerCard(context),
-            child: Row(
-              children: [
-                Icon(icon, color: AppColors.of(context).accentEnd, size: 20),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(label, style: AppTextStyles.of(context).body),
-                ),
-                Icon(Icons.add_rounded, color: AppColors.of(context).accentEnd),
-              ],
-            ),
+            decoration: prominent
+                ? _innerCard(context).copyWith(
+                    color: colors.brand,
+                    border: Border.all(color: colors.brand),
+                  )
+                : _innerCard(context),
+            child: description != null
+                ? Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        icon,
+                        color: prominent ? Colors.white : colors.accentEnd,
+                        size: 28,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        label,
+                        style: styles.body.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: prominent ? Colors.white : colors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        description!,
+                        style: styles.caption.copyWith(
+                          color: prominent
+                              ? Colors.white
+                              : colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Icon(
+                        icon,
+                        color: AppColors.of(context).accentEnd,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: AppTextStyles.of(context).body,
+                        ),
+                      ),
+                      Icon(
+                        Icons.add_rounded,
+                        color: AppColors.of(context).accentEnd,
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
