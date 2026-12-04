@@ -21,6 +21,9 @@ class flight_search extends StatefulWidget {
     this.adults = 1,
     this.isReturnLeg = false,
     this.onFlightSelected,
+    this.onFlightFlowCompleted,
+    this.suggestFlight = false,
+    this.service,
     this.recommendationService,
     this.searchContext,
   });
@@ -36,6 +39,11 @@ class flight_search extends StatefulWidget {
   /// Called when a flight is added to the itinerary.
   /// Without a callback, the Add to Itinerary button is disabled.
   final Future<void> Function(Map<String, dynamic>)? onFlightSelected;
+
+  /// Returns to the caller's itinerary after a one-way or return leg is saved.
+  final VoidCallback? onFlightFlowCompleted;
+  final bool suggestFlight;
+  final AmadeusService? service;
 
   /// True when this screen is showing return-leg options for a round trip
   /// (as opposed to the initial outbound-leg list). Tapping a card here
@@ -54,9 +62,27 @@ class flight_search extends StatefulWidget {
 
 class _flightSearchState extends State<flight_search> {
   bool _busy = false;
+  late final AmadeusService _service = widget.service ?? AmadeusService();
 
   bool get _isRoundTripOutbound =>
       widget.returnDate != null && !widget.isReturnLeg;
+
+  String get _saveLabel {
+    final action = widget.suggestFlight ? 'Suggest' : 'Add';
+    if (_isRoundTripOutbound) return '$action outbound to itinerary';
+    if (widget.isReturnLeg) return '$action return to itinerary';
+    return '$action to itinerary';
+  }
+
+  String get _saveHelp {
+    if (widget.onFlightSelected == null) {
+      return 'To add flights to an itinerary, open flight search from your group’s itinerary.';
+    }
+    return '${widget.suggestFlight ? 'Suggesting' : 'Adding'} a flight '
+        '${widget.suggestFlight ? 'sends it for admin approval' : 'saves it to your itinerary'}; '
+        'it does not book a ticket.'
+        '${widget.returnDate != null ? ' Save each leg separately; use Back to revisit the outbound flights.' : ''}';
+  }
 
   Future<void> _addFlightToItinerary(dynamic offer) async {
     if (_busy || widget.onFlightSelected == null) return;
@@ -66,6 +92,9 @@ class _flightSearchState extends State<flight_search> {
 
     try {
       await widget.onFlightSelected!(Map<String, dynamic>.from(offer));
+      if (mounted && !_isRoundTripOutbound) {
+        widget.onFlightFlowCompleted?.call();
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -88,7 +117,7 @@ class _flightSearchState extends State<flight_search> {
         if (departureToken == null) {
           throw Exception('This offer has no departure_token.');
         }
-        final returnResults = await AmadeusService().searchReturnFlights(
+        final returnResults = await _service.searchReturnFlights(
           origin: widget.origin,
           destination: widget.destination,
           departureDate: widget.departureDate,
@@ -111,6 +140,9 @@ class _flightSearchState extends State<flight_search> {
               adults: widget.adults,
               isReturnLeg: true,
               onFlightSelected: widget.onFlightSelected,
+              onFlightFlowCompleted: widget.onFlightFlowCompleted,
+              suggestFlight: widget.suggestFlight,
+              service: _service,
             ),
           ),
         );
@@ -122,7 +154,7 @@ class _flightSearchState extends State<flight_search> {
       if (bookingToken == null) {
         throw Exception('This offer has no booking_token.');
       }
-      final bookingOptions = await AmadeusService().getBookingOptions(
+      final bookingOptions = await _service.getBookingOptions(
         origin: widget.origin,
         destination: widget.destination,
         departureDate: widget.departureDate,
@@ -132,7 +164,7 @@ class _flightSearchState extends State<flight_search> {
       );
       if (!mounted) return;
       setState(() => _busy = false);
-      _showBookingSheet(bookingOptions);
+      _showBookingSheet(offer, bookingOptions);
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -140,7 +172,7 @@ class _flightSearchState extends State<flight_search> {
     }
   }
 
-  void _showBookingSheet(List<dynamic> bookingOptions) {
+  void _showBookingSheet(dynamic offer, List<dynamic> bookingOptions) {
     showModalBottomSheet(
       context: context,
       useSafeArea: true,
@@ -154,31 +186,6 @@ class _flightSearchState extends State<flight_search> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetContext) {
-        if (bookingOptions.isEmpty) {
-          return SafeArea(
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'No booking options returned.',
-                      style: AppTextStyles.of(context).subtitle,
-                    ),
-                    const SizedBox(height: 16),
-                    PrimaryButton(
-                      onPressed: () => Navigator.pop(sheetContext),
-                      label: 'Close',
-                      icon: Icons.close_rounded,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }
-
         return SafeArea(
           child: SingleChildScrollView(
             child: Padding(
@@ -188,16 +195,55 @@ class _flightSearchState extends State<flight_search> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Book this flight',
+                    'Book with a provider',
                     style: AppTextStyles.of(context).title,
                   ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${widget.origin} → ${widget.destination} · ${widget.departureDate}'
+                    '${widget.returnDate != null ? ' – ${widget.returnDate}' : ''}',
+                    style: AppTextStyles.of(context).subtitle,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Choose a provider to finish booking outside Syncinary.'
+                    '${widget.onFlightSelected != null ? ' Return here afterward to ${widget.suggestFlight ? 'suggest' : 'add'} this ${widget.isReturnLeg ? 'return flight' : 'flight'} to your itinerary, or save it now while you plan.' : ''}',
+                    style: AppTextStyles.of(context).body,
+                  ),
                   const SizedBox(height: 16),
+                  if (bookingOptions.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Text(
+                        'No booking options are available for this flight. '
+                        'Try another flight'
+                        '${widget.onFlightSelected != null ? ' or keep this one in your itinerary' : ''}.',
+                        style: AppTextStyles.of(context).body,
+                      ),
+                    ),
                   ...bookingOptions.map(
                     (raw) => _BookingOptionTile(
                       option: raw,
                       origin: widget.origin,
                       destination: widget.destination,
                     ),
+                  ),
+                  const Divider(),
+                  const SizedBox(height: 8),
+                  Text(_saveHelp, style: AppTextStyles.of(context).body),
+                  const SizedBox(height: 12),
+                  if (widget.onFlightSelected != null)
+                    PrimaryButton(
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        _addFlightToItinerary(offer);
+                      },
+                      label: _saveLabel,
+                      icon: Icons.playlist_add_rounded,
+                    ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(sheetContext),
+                    child: const Text('Back to flights'),
                   ),
                   const SizedBox(height: 8),
                 ],
@@ -226,9 +272,30 @@ class _flightSearchState extends State<flight_search> {
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
               itemCount:
                   (results.isEmpty ? 1 : results.length) +
-                  (showSuggestions ? 1 : 0),
+                  (showSuggestions ? 1 : 0) +
+                  1,
               itemBuilder: (_, index) {
-                if (showSuggestions && index == 0) {
+                if (index == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _isRoundTripOutbound
+                              ? 'Choose an outbound flight, then a return'
+                              : widget.isReturnLeg
+                              ? 'Choose a return flight to see booking options'
+                              : 'Compare flights, then choose a provider',
+                          style: AppTextStyles.of(context).subtitle,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(_saveHelp, style: AppTextStyles.of(context).body),
+                      ],
+                    ),
+                  );
+                }
+                if (showSuggestions && index == 1) {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 20),
                     child: SuggestionsSection(
@@ -262,17 +329,16 @@ class _flightSearchState extends State<flight_search> {
                     ),
                   );
                 }
-                final offer = results[index - (showSuggestions ? 1 : 0)];
+                final offer = results[index - 1 - (showSuggestions ? 1 : 0)];
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 16),
                   child: _FlightCard(
                     offer: offer,
                     isLoading: _busy,
                     buttonLabel: _isRoundTripOutbound
-                        ? 'Select Outbound'
-                        : widget.isReturnLeg
-                        ? 'Select Return'
-                        : 'Select Flight',
+                        ? 'Choose return flight'
+                        : 'View booking options',
+                    saveLabel: _saveLabel,
                     onSelect: () => _handleOfferTap(offer),
                     onAddToItinerary:
                         widget.onFlightSelected == null || offer is! Map
@@ -301,6 +367,7 @@ class _FlightCard extends StatelessWidget {
     required this.onSelect,
     this.onAddToItinerary,
     required this.buttonLabel,
+    required this.saveLabel,
     required this.isLoading,
   });
 
@@ -308,6 +375,7 @@ class _FlightCard extends StatelessWidget {
   final VoidCallback onSelect;
   final VoidCallback? onAddToItinerary;
   final String buttonLabel;
+  final String saveLabel;
   final bool isLoading;
 
   String _formatTime(dynamic value) {
@@ -504,7 +572,7 @@ class _FlightCard extends StatelessWidget {
               final addButton = OutlinedButton.icon(
                 onPressed: isLoading ? null : onAddToItinerary,
                 icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Add to Itinerary'),
+                label: Text(saveLabel, textAlign: TextAlign.center),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.of(context).accentEnd,
                   side: BorderSide(color: AppColors.of(context).accentEnd),
@@ -533,17 +601,17 @@ class _FlightCard extends StatelessWidget {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    addButton,
-                    const SizedBox(height: 10),
                     selectButton,
+                    const SizedBox(height: 10),
+                    addButton,
                   ],
                 );
               }
               return Row(
                 children: [
-                  Expanded(child: addButton),
-                  const SizedBox(width: 10),
                   Expanded(child: selectButton),
+                  const SizedBox(width: 10),
+                  Expanded(child: addButton),
                 ],
               );
             },
@@ -591,9 +659,11 @@ class _BookingOptionTile extends StatelessWidget {
           color: Colors.transparent,
           child: ListTile(
             title: Text(bookWith, style: AppTextStyles.of(context).body),
-            subtitle: price != null
-                ? Text('\$$price', style: AppTextStyles.of(context).caption)
-                : null,
+            subtitle: Text(
+              '${price != null ? '\$$price · ' : ''}'
+              '${directUrl != null && !hasPostData ? 'Continue on provider website' : 'Find this option on Google Flights'}',
+              style: AppTextStyles.of(context).caption,
+            ),
             trailing: const Icon(Icons.open_in_new_rounded, size: 18),
             onTap: () async {
               Uri? uri;

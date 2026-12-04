@@ -16,6 +16,7 @@ import 'groups/group_preferences_page.dart';
 import '../widgets/trip_location_picker.dart';
 import '../widgets/suggestions_section.dart';
 import 'itinerary_builder.dart';
+import 'amadeus_service.dart';
 import 'trip_map_page.dart';
 
 /// Itinerary landing page ("Schedule Builder"): an AI advisor panel (FR-104
@@ -79,6 +80,7 @@ class ScheduleBuilderPage extends StatefulWidget {
     required this.group,
     ScheduleService? service,
     this.placeService,
+    this.searchService,
     RecommendationService? recommendationService,
   }) : _service = service,
        _recommendationService = recommendationService;
@@ -86,6 +88,7 @@ class ScheduleBuilderPage extends StatefulWidget {
   final Group group;
   final ScheduleService? _service;
   final PlaceService? placeService;
+  final AmadeusService? searchService;
   final RecommendationService? _recommendationService;
 
   @override
@@ -262,9 +265,7 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
     }
   }
 
-  /// The original origin → destination → dates search, reachable from the
-  /// Add Flight / Add Hotel dialogs for anyone who'd rather look one up than
-  /// type it in. Opens with the Flights/Hotels toggle already on [searchType].
+  /// Opens search, preserving any manual item form already open underneath.
   void _openSearch(SearchType searchType) {
     Navigator.push(
       context,
@@ -272,9 +273,22 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
         builder: (_) => itinerary_builder(
           initialSearchType: searchType,
           onFlightSelected: _addSelectedFlight,
+          onFlightFlowCompleted: _returnToItinerary,
+          onReturnToItinerary: _returnToItinerary,
+          suggestFlight: !_isAdmin,
+          service: widget.searchService,
         ),
       ),
     );
+  }
+
+  void _returnToItinerary() {
+    if (!mounted) return;
+    final itineraryRoute = ModalRoute.of(context);
+    if (itineraryRoute == null) return;
+    // Close the results, search form, and any underlying manual-entry dialog while
+    // keeping this itinerary and any earlier group routes in place.
+    Navigator.of(context).popUntil((route) => route == itineraryRoute);
   }
 
   Future<void> _addSelectedFlight(Map<String, dynamic> offer) async {
@@ -527,6 +541,7 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
                 final addPanel = _AddToTripPanel(
                   suggest: !isAdmin,
                   onAdd: (type) => _addItem(type, selectedDay),
+                  onSearch: _openSearch,
                 );
                 final suggestionsPanel = _SuggestionsPanel(
                   suggestions: suggestions,
@@ -541,96 +556,93 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
                       ? null
                       : (item) => _discardSuggestion(item, reject: false),
                 );
-                final preferencesLink = Align(
-                  alignment: Alignment.centerRight,
-                  child: OutlinedButton.icon(
-                    onPressed: _openGroupPreferences,
-                    icon: const Icon(Icons.bar_chart_rounded),
-                    label: const Text('Group Preferences'),
+                final toolbarButtonStyle = OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 14,
                   ),
                 );
-                final mapView = Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => TripMapPage(
-                          group: widget.group,
-                          service: _service,
-                          placeService: widget.placeService,
-                        ),
+                final preferencesLink = OutlinedButton.icon(
+                  style: toolbarButtonStyle,
+                  onPressed: _openGroupPreferences,
+                  icon: const Icon(Icons.bar_chart_rounded),
+                  label: const Text('Group Preferences'),
+                );
+                final mapView = OutlinedButton.icon(
+                  style: toolbarButtonStyle,
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => TripMapPage(
+                        group: widget.group,
+                        service: _service,
+                        placeService: widget.placeService,
                       ),
                     ),
-                    icon: Icon(
-                      Icons.map_outlined,
-                      color: AppColors.of(context).accentEnd,
-                    ),
-                    label: Text(
-                      'Map View',
-                      style: AppTextStyles.of(
-                        context,
-                      ).body.copyWith(color: AppColors.of(context).accentEnd),
-                    ),
                   ),
+                  icon: const Icon(Icons.map_outlined),
+                  label: const Text('Map View'),
                 );
 
                 return LayoutBuilder(
                   builder: (context, constraints) {
-                    const padding = EdgeInsets.fromLTRB(20, 24, 20, 32);
-                    if (constraints.maxWidth >=
+                    final wide =
+                        constraints.maxWidth >=
                         _wideBreakpoint *
-                            MediaQuery.textScalerOf(context).scale(1)) {
-                      return SingleChildScrollView(
-                        padding: padding,
-                        child: Column(
-                          children: [
-                            preferencesLink,
-                            const SizedBox(height: 16),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(child: advisor),
-                                const SizedBox(width: 16),
-                                Expanded(child: dayPlan),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
+                            MediaQuery.textScalerOf(context).scale(1);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 12,
+                            runSpacing: 8,
+                            children: [mapView, preferencesLink],
+                          ),
+                        ),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                            child: wide
+                                ? Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(child: advisor),
+                                      const SizedBox(width: 16),
+                                      Expanded(child: dayPlan),
+                                      const SizedBox(width: 16),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            addPanel,
+                                            const SizedBox(height: 16),
+                                            suggestionsPanel,
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
                                     children: [
                                       addPanel,
-                                      const SizedBox(height: 16),
+                                      const SizedBox(height: 20),
                                       suggestionsPanel,
+                                      const SizedBox(height: 20),
+                                      dayPlan,
+                                      const SizedBox(height: 20),
+                                      advisor,
                                     ],
                                   ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            mapView,
-                          ],
+                          ),
                         ),
-                      );
-                    }
-                    return SingleChildScrollView(
-                      padding: padding,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          preferencesLink,
-                          const SizedBox(height: 16),
-                          addPanel,
-                          const SizedBox(height: 20),
-                          suggestionsPanel,
-                          const SizedBox(height: 20),
-                          dayPlan,
-                          const SizedBox(height: 20),
-                          advisor,
-                          const SizedBox(height: 12),
-                          mapView,
-                        ],
-                      ),
+                      ],
                     );
                   },
                 );
@@ -1037,14 +1049,18 @@ class _SuggestionsPanel extends StatelessWidget {
   }
 }
 
-/// The three ways to add to the trip. Each opens a form that asks for the
-/// date along with the details. The admin's result shows up in the Day Plan;
-/// a member's ([suggest]) goes to Suggestions.
+/// Search and manual entry sit together for flights and hotels. The admin's
+/// additions show up in the Day Plan; a member's ([suggest]) go to Suggestions.
 class _AddToTripPanel extends StatelessWidget {
-  const _AddToTripPanel({required this.suggest, required this.onAdd});
+  const _AddToTripPanel({
+    required this.suggest,
+    required this.onAdd,
+    required this.onSearch,
+  });
 
   final bool suggest;
   final ValueChanged<ScheduleItemType> onAdd;
+  final ValueChanged<SearchType> onSearch;
 
   static const _order = [
     ScheduleItemType.activity,
@@ -1061,11 +1077,49 @@ class _AddToTripPanel extends StatelessWidget {
           : 'Pick a date and the details — it shows up in the Day Plan.',
       children: [
         for (final type in _order)
-          _AddTile(
-            icon: _typeInfo(type).icon,
-            label:
-                '${suggest ? 'Suggest' : 'Add'} ${_capitalized(_typeInfo(type).noun)}',
-            onTap: () => onAdd(type),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final manual = _AddTile(
+                icon: _typeInfo(type).icon,
+                label:
+                    '${suggest ? 'Suggest' : 'Add'} ${_capitalized(_typeInfo(type).noun)}',
+                description: type == ScheduleItemType.activity
+                    ? null
+                    : 'Enter manually',
+                onTap: () => onAdd(type),
+              );
+              if (type == ScheduleItemType.activity) return manual;
+              final search = _AddTile(
+                icon: Icons.search_rounded,
+                label: type == ScheduleItemType.flight
+                    ? 'Search flights'
+                    : 'Search hotels',
+                description: 'Compare options',
+                prominent: true,
+                onTap: () => onSearch(
+                  type == ScheduleItemType.flight
+                      ? SearchType.flights
+                      : SearchType.hotels,
+                ),
+              );
+              if (constraints.maxWidth <
+                  280 * MediaQuery.textScalerOf(context).scale(1)) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [search, manual],
+                );
+              }
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: search),
+                    const SizedBox(width: 10),
+                    Expanded(child: manual),
+                  ],
+                ),
+              );
+            },
           ),
       ],
     );
@@ -1270,14 +1324,20 @@ class _AddTile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.description,
+    this.prominent = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final String? description;
+  final bool prominent;
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final styles = AppTextStyles.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
@@ -1287,17 +1347,61 @@ class _AddTile extends StatelessWidget {
           onTap: onTap,
           child: Ink(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: _innerCard(context),
-            child: Row(
-              children: [
-                Icon(icon, color: AppColors.of(context).accentEnd, size: 20),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(label, style: AppTextStyles.of(context).body),
-                ),
-                Icon(Icons.add_rounded, color: AppColors.of(context).accentEnd),
-              ],
-            ),
+            decoration: prominent
+                ? _innerCard(context).copyWith(
+                    color: colors.brand,
+                    border: Border.all(color: colors.brand),
+                  )
+                : _innerCard(context),
+            child: description != null
+                ? Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        icon,
+                        color: prominent ? Colors.white : colors.accentEnd,
+                        size: 28,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        label,
+                        style: styles.body.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: prominent ? Colors.white : colors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        description!,
+                        style: styles.caption.copyWith(
+                          color: prominent
+                              ? Colors.white
+                              : colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Icon(
+                        icon,
+                        color: AppColors.of(context).accentEnd,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: AppTextStyles.of(context).body,
+                        ),
+                      ),
+                      Icon(
+                        Icons.add_rounded,
+                        color: AppColors.of(context).accentEnd,
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -1376,148 +1480,162 @@ _showItemDialog(
         builder: (context, setDialogState) => Container(
           padding: const EdgeInsets.all(24),
           decoration: AppDecorations.glassCard(context),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${isEdit
-                      ? 'Edit'
-                      : suggest
-                      ? 'Suggest'
-                      : 'Add'} ${_capitalized(info.noun)}',
-                  style: AppTextStyles.of(context).title,
-                ),
-                const SizedBox(height: 18),
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    key: const ValueKey('item-date'),
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () async {
-                      final now = DateTime.now();
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: date,
-                        firstDate: DateTime(now.year - 1),
-                        lastDate: DateTime(now.year + 3),
-                      );
-                      if (picked != null) setDialogState(() => date = picked);
-                    },
-                    child: Ink(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${isEdit
+                            ? 'Edit'
+                            : suggest
+                            ? 'Suggest'
+                            : 'Add'} ${_capitalized(info.noun)}',
+                        style: AppTextStyles.of(context).title,
                       ),
-                      decoration: _innerCard(context),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.calendar_today_rounded,
-                            color: AppColors.of(context).accentEnd,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              formatScheduleDay(date),
-                              style: AppTextStyles.of(context).body,
+                      if (search != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Still comparing options?',
+                          style: AppTextStyles.of(context).body,
+                        ),
+                        TextButton.icon(
+                          onPressed: search.onTap,
+                          icon: const Icon(Icons.search_rounded, size: 18),
+                          label: Text(search.label),
+                        ),
+                        const Divider(),
+                      ],
+                      if (type != ScheduleItemType.activity) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          type == ScheduleItemType.hotel
+                              ? 'Enter your chosen stay below. Use the check-in date for '
+                                    'the itinerary day and include check-out in the details. '
+                                    'Book separately with the hotel or travel provider.'
+                              : 'Enter your chosen flight below. Saving it to the '
+                                    'itinerary does not book a ticket.',
+                          style: AppTextStyles.of(context).body,
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          key: const ValueKey('item-date'),
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () async {
+                            final now = DateTime.now();
+                            final picked = await showDatePicker(
+                              context: context,
+                              initialDate: date,
+                              firstDate: DateTime(now.year - 1),
+                              lastDate: DateTime(now.year + 3),
+                            );
+                            if (picked != null) {
+                              setDialogState(() => date = picked);
+                            }
+                          },
+                          child: Ink(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
                             ),
-                          ),
-                          Icon(
-                            Icons.edit_calendar_rounded,
-                            color: AppColors.of(context).textMuted,
-                            size: 18,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: titleController,
-                  autofocus: true,
-                  style: AppTextStyles.of(context).body,
-                  decoration: _itemInputDecoration(
-                    context,
-                    info.titleLabel,
-                    icon: info.icon,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: detailsController,
-                  style: AppTextStyles.of(context).body,
-                  decoration: _itemInputDecoration(context, info.detailsLabel),
-                ),
-                TripLocationField(
-                  location: location,
-                  query: () => titleController.text,
-                  service: placeService,
-                  onChanged: (value) => setDialogState(() {
-                    location = value;
-                    locationChanged = true;
-                  }),
-                ),
-                if (search != null) ...[
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () {
-                        Navigator.of(dialogContext).pop();
-                        search.onTap();
-                      },
-                      icon: Icon(
-                        Icons.search_rounded,
-                        color: AppColors.of(context).accentEnd,
-                        size: 18,
-                      ),
-                      label: Text(
-                        search.label,
-                        style: AppTextStyles.of(
-                          context,
-                        ).body.copyWith(color: AppColors.of(context).accentEnd),
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 22),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextButton(
-                        onPressed: () => Navigator.of(dialogContext).pop(),
-                        child: Text(
-                          'Cancel',
-                          style: AppTextStyles.of(context).button.copyWith(
-                            color: AppColors.of(context).textSecondary,
+                            decoration: _innerCard(context),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.calendar_today_rounded,
+                                  color: AppColors.of(context).accentEnd,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    formatScheduleDay(date),
+                                    style: AppTextStyles.of(context).body,
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.edit_calendar_rounded,
+                                  color: AppColors.of(context).textMuted,
+                                  size: 18,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: PrimaryButton(
-                        onPressed: () {
-                          final title = titleController.text.trim();
-                          if (title.isEmpty) return;
-                          Navigator.of(dialogContext).pop((
-                            date: date,
-                            title: title,
-                            details: detailsController.text.trim(),
-                            location: location,
-                            locationChanged: locationChanged,
-                          ));
-                        },
-                        label: suggest ? 'Suggest' : 'Save',
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: titleController,
+                        autofocus: search == null,
+                        style: AppTextStyles.of(context).body,
+                        decoration: _itemInputDecoration(
+                          context,
+                          info.titleLabel,
+                          icon: info.icon,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: detailsController,
+                        style: AppTextStyles.of(context).body,
+                        decoration: _itemInputDecoration(
+                          context,
+                          info.detailsLabel,
+                        ),
+                      ),
+                      TripLocationField(
+                        location: location,
+                        query: () => titleController.text,
+                        service: placeService,
+                        onChanged: (value) => setDialogState(() {
+                          location = value;
+                          locationChanged = true;
+                        }),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(),
+                      child: Text(
+                        'Cancel',
+                        style: AppTextStyles.of(context).button.copyWith(
+                          color: AppColors.of(context).textSecondary,
+                        ),
                       ),
                     ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: PrimaryButton(
+                      onPressed: () {
+                        final title = titleController.text.trim();
+                        if (title.isEmpty) return;
+                        Navigator.of(dialogContext).pop((
+                          date: date,
+                          title: title,
+                          details: detailsController.text.trim(),
+                          location: location,
+                          locationChanged: locationChanged,
+                        ));
+                      },
+                      label: suggest ? 'Suggest' : 'Save',
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),

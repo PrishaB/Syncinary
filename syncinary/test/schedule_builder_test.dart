@@ -387,6 +387,7 @@ void main() {
     expect(find.text('No flights added yet.'), findsOneWidget);
 
     // ── Each dialog defaults to the day open in the Day Plan ──
+    await tester.ensureVisible(find.text('Add Hotel'));
     await tester.tap(find.text('Add Hotel'));
     await tester.pumpAndSettle();
     expect(find.text('Add Hotel'), findsNWidgets(2)); // button + dialog title
@@ -439,7 +440,7 @@ void main() {
     expect(find.text('No hotel added yet.'), findsOneWidget);
   });
 
-  testWidgets('Add Flight / Add Hotel can open the search flow, set to that type', (tester) async {
+  testWidgets('[101-3] Search returns to the existing flight or hotel form', (tester) async {
     final firestore = FakeFirebaseFirestore();
     final service = _service(firestore);
 
@@ -450,32 +451,43 @@ void main() {
     await tester.pumpAndSettle();
 
     // ── Flights ──
+    final dialog = find.byType(Dialog);
+    Finder dialogText(String label) => find.descendant(of: dialog, matching: find.text(label));
+    await tester.ensureVisible(find.text('Add Flight'));
     await tester.tap(find.text('Add Flight'));
     await tester.pumpAndSettle();
-    expect(find.text('Search hotels'), findsNothing);
-    await tester.tap(find.text('Search flights'));
+    expect(dialogText('Search hotels'), findsNothing);
+    await tester.tap(dialogText('Search flights'));
     await tester.pumpAndSettle();
     expect(tester.widget<itinerary_builder>(find.byType(itinerary_builder)).initialSearchType,
         SearchType.flights);
     await tester.pageBack();
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
 
     // ── Hotels ──
+    await tester.ensureVisible(find.text('Add Hotel'));
     await tester.tap(find.text('Add Hotel'));
     await tester.pumpAndSettle();
-    expect(find.text('Search flights'), findsNothing);
-    await tester.tap(find.text('Search hotels'));
+    await tester.enterText(find.widgetWithText(TextField, 'Hotel name'), 'Chosen hotel');
+    expect(dialogText('Search flights'), findsNothing);
+    await tester.tap(dialogText('Search hotels'));
     await tester.pumpAndSettle();
     expect(tester.widget<itinerary_builder>(find.byType(itinerary_builder)).initialSearchType,
         SearchType.hotels);
     await tester.pageBack();
     await tester.pumpAndSettle();
+    expect(find.text('Chosen hotel'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
 
     // ── Activities have nothing to search ──
+    await tester.ensureVisible(find.text('Add Activity'));
     await tester.tap(find.text('Add Activity'));
     await tester.pumpAndSettle();
-    expect(find.text('Search flights'), findsNothing);
-    expect(find.text('Search hotels'), findsNothing);
+    expect(dialogText('Search flights'), findsNothing);
+    expect(dialogText('Search hotels'), findsNothing);
   });
 
   testWidgets('[101-4] Picking a new date creates that day and opens it', (tester) async {

@@ -350,13 +350,14 @@ void main() {
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
         await show(const itinerary_builder(), 'search', action: 'Continue');
-        await tester.ensureVisible(find.text('Travelers'));
-        await tester.tap(find.text('Travelers'));
+        await tester.ensureVisible(find.text('3. Review'));
+        await tester.tap(find.text('3. Review'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         await _capture(tester, '${brightness.name}-${viewport.name}-travelers');
         await show(
           HotelSearch(
+            onReturnToItinerary: () {},
             initialResults: [
               {
                 'name': 'The Waterfront Hotel and Gardens',
@@ -368,6 +369,7 @@ void main() {
             ],
           ),
           'hotels',
+          action: 'Back to itinerary',
         );
         await show(
           flight_search(
@@ -396,7 +398,7 @@ void main() {
             ],
           ),
           'flights',
-          action: 'Select Flight',
+          action: 'View booking options',
         );
         await show(
           ScheduleBuilderPage(
@@ -405,6 +407,23 @@ void main() {
             recommendationService: advisor,
           ),
           'schedule',
+        );
+        expect(find.text('Map View').hitTestable(), findsOneWidget);
+        for (final action in [
+          'Search flights',
+          'Add Flight',
+          'Search hotels',
+          'Add Hotel',
+        ]) {
+          await tester.ensureVisible(find.text(action));
+          await tester.pumpAndSettle();
+          expect(find.text(action).hitTestable(), findsOneWidget);
+          expect(find.text('Map View').hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+        await _capture(
+          tester,
+          '${brightness.name}-${viewport.name}-add-to-trip',
         );
         await show(
           TripExpensesPage(
