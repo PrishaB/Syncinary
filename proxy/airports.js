@@ -33,7 +33,8 @@ function resolveAirport(place, catalog = airports) {
   const explicitCode = new RegExp(`\\b${airport.code}\\b`).test(name);
   if (!explicitCode && (words.length === 0 || googleWords.size === 0 ||
       shared < Math.min(2, words.length, googleWords.size))) return null;
-  return { code: airport.code, name, address: place.formattedAddress || '' };
+  return { code: airport.code, name, address: place.formattedAddress || '',
+    latitude: airport.latitude, longitude: airport.longitude };
 }
 
 function createAirportRouter({ apiKey = process.env.GOOGLE_MAPS_API_KEY, fetchImpl = fetch, catalog = airports } = {}) {
@@ -46,7 +47,8 @@ function createAirportRouter({ apiKey = process.env.GOOGLE_MAPS_API_KEY, fetchIm
     }
     // Known IATA codes also work without Google configuration or connectivity.
     const exact = catalog.find(airport => airport.code === query.toUpperCase());
-    if (exact) return res.json({ airports: [{ code: exact.code, name: exact.name, address: exact.city }], source: 'OurAirports' });
+    if (exact) return res.json({ airports: [{ code: exact.code, name: exact.name, address: exact.city,
+      latitude: exact.latitude, longitude: exact.longitude }], source: 'OurAirports' });
     if (!apiKey) return res.status(503).json({ error: 'Airport suggestions are not configured. Enter an airport code instead.' });
     try {
       const response = await fetchImpl('https://places.googleapis.com/v1/places:searchText', {

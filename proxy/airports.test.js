@@ -59,3 +59,14 @@ test('does not expose upstream errors or secrets', async () => {
     assert.ok(!(await response.text()).includes('secret-key'));
   });
 });
+
+test('[202-2] airport coordinates are returned for exact codes and Google matches', async () => {
+  await withServer({ apiKey: '', fetchImpl: async () => { throw new Error('Must stay offline'); } }, async url => {
+    const result = (await (await fetch(`${url}?q=IND`)).json()).airports[0];
+    assert.equal(result.latitude, airport.latitude);
+    assert.equal(result.longitude, airport.longitude);
+  });
+  const resolved = resolveAirport(place, [airport]);
+  assert.equal(resolved.latitude, airport.latitude);
+  assert.equal(resolved.longitude, airport.longitude);
+});
