@@ -299,34 +299,42 @@ class _LoginPageState extends State<LoginPage>
         decoration: BoxDecoration(color: AppColors.of(context).background),
         child: SafeArea(
           child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
-              child: FadeTransition(
-                opacity: _fadeAnimation,
-                child: SlideTransition(
-                  position: _slideAnimation,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // ── Logo / branding ────────────────
-                      _buildBranding(),
-                      const SizedBox(height: 28),
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(scrollbars: false),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 32,
+                ),
+                child: FadeTransition(
+                  opacity: _fadeAnimation,
+                  child: SlideTransition(
+                    position: _slideAnimation,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // ── Logo / branding ────────────────
+                        _buildBranding(),
+                        const SizedBox(height: 28),
 
-                      // ── Login card ─────────────────────
-                      _buildLoginCard(),
+                        // ── Login card ─────────────────────
+                        _buildLoginCard(),
 
-                      // VERSION TRACKING
-                      const SizedBox(height: 16),
+                        // VERSION TRACKING
+                        const SizedBox(height: 16),
 
-                      if (_appVersion.isNotEmpty)
-                        Text(
-                          'Version $_appVersion',
-                          style: AppTextStyles.of(context).caption.copyWith(
-                            color: AppColors.of(context).textMuted,
-                            fontSize: 11,
+                        if (_appVersion.isNotEmpty)
+                          Text(
+                            'Version $_appVersion',
+                            style: AppTextStyles.of(context).caption.copyWith(
+                              color: AppColors.of(context).textMuted,
+                              fontSize: 11,
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
