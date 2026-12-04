@@ -4,9 +4,14 @@ import '../widgets/gradient_app_bar.dart';
 import '../widgets/page_body.dart';
 
 class HotelSearch extends StatelessWidget {
-  const HotelSearch({super.key, required this.initialResults});
+  const HotelSearch({
+    super.key,
+    required this.initialResults,
+    this.searchSummary,
+  });
 
   final List<dynamic> initialResults;
+  final String? searchSummary;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -42,10 +47,36 @@ class HotelSearch extends StatelessWidget {
             )
           : ListView.separated(
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
-              itemCount: initialResults.length,
+              itemCount: initialResults.length + 1,
               separatorBuilder: (_, _) => const SizedBox(height: 16),
               itemBuilder: (_, i) {
-                final hotel = initialResults[i];
+                if (i == 0) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Compare hotels',
+                        style: AppTextStyles.of(context).title,
+                      ),
+                      if (searchSummary != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          searchSummary!,
+                          style: AppTextStyles.of(context).body,
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      Text(
+                        'Book your chosen hotel on the hotel or travel provider’s website. '
+                        'Then return to the hotel form in your group itinerary to add '
+                        'or suggest the stay, including its dates and booking details. '
+                        'These results are for comparison; nothing is booked or added automatically.',
+                        style: AppTextStyles.of(context).body,
+                      ),
+                    ],
+                  );
+                }
+                final hotel = initialResults[i - 1];
                 final name = hotel['name']?.toString() ?? 'Unknown Hotel';
                 final rating = hotel['overall_rating'];
                 final reviews = hotel['reviews'];

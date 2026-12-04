@@ -350,8 +350,8 @@ void main() {
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
         await show(const itinerary_builder(), 'search', action: 'Continue');
-        await tester.ensureVisible(find.text('Travelers'));
-        await tester.tap(find.text('Travelers'));
+        await tester.ensureVisible(find.text('3. Review'));
+        await tester.tap(find.text('3. Review'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         await _capture(tester, '${brightness.name}-${viewport.name}-travelers');
@@ -396,7 +396,7 @@ void main() {
             ],
           ),
           'flights',
-          action: 'Select Flight',
+          action: 'View booking options',
         );
         await show(
           ScheduleBuilderPage(

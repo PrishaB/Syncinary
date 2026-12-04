@@ -439,7 +439,7 @@ void main() {
     expect(find.text('No hotel added yet.'), findsOneWidget);
   });
 
-  testWidgets('Add Flight / Add Hotel can open the search flow, set to that type', (tester) async {
+  testWidgets('[101-3] Search returns to the existing flight or hotel form', (tester) async {
     final firestore = FakeFirebaseFirestore();
     final service = _service(firestore);
 
@@ -459,16 +459,22 @@ void main() {
         SearchType.flights);
     await tester.pageBack();
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
 
     // ── Hotels ──
     await tester.tap(find.text('Add Hotel'));
     await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Hotel name'), 'Chosen hotel');
     expect(find.text('Search flights'), findsNothing);
     await tester.tap(find.text('Search hotels'));
     await tester.pumpAndSettle();
     expect(tester.widget<itinerary_builder>(find.byType(itinerary_builder)).initialSearchType,
         SearchType.hotels);
     await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Chosen hotel'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
     // ── Activities have nothing to search ──

@@ -262,9 +262,8 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
     }
   }
 
-  /// The original origin → destination → dates search, reachable from the
-  /// Add Flight / Add Hotel dialogs for anyone who'd rather look one up than
-  /// type it in. Opens with the Flights/Hotels toggle already on [searchType].
+  /// Opens the relevant search while keeping the manual item form underneath,
+  /// so returning from search preserves any details already entered.
   void _openSearch(SearchType searchType) {
     Navigator.push(
       context,
@@ -272,6 +271,7 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
         builder: (_) => itinerary_builder(
           initialSearchType: searchType,
           onFlightSelected: _addSelectedFlight,
+          suggestFlight: !_isAdmin,
         ),
       ),
     );
@@ -1376,148 +1376,162 @@ _showItemDialog(
         builder: (context, setDialogState) => Container(
           padding: const EdgeInsets.all(24),
           decoration: AppDecorations.glassCard(context),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${isEdit
-                      ? 'Edit'
-                      : suggest
-                      ? 'Suggest'
-                      : 'Add'} ${_capitalized(info.noun)}',
-                  style: AppTextStyles.of(context).title,
-                ),
-                const SizedBox(height: 18),
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    key: const ValueKey('item-date'),
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () async {
-                      final now = DateTime.now();
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: date,
-                        firstDate: DateTime(now.year - 1),
-                        lastDate: DateTime(now.year + 3),
-                      );
-                      if (picked != null) setDialogState(() => date = picked);
-                    },
-                    child: Ink(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${isEdit
+                            ? 'Edit'
+                            : suggest
+                            ? 'Suggest'
+                            : 'Add'} ${_capitalized(info.noun)}',
+                        style: AppTextStyles.of(context).title,
                       ),
-                      decoration: _innerCard(context),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.calendar_today_rounded,
-                            color: AppColors.of(context).accentEnd,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              formatScheduleDay(date),
-                              style: AppTextStyles.of(context).body,
+                      if (search != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Still comparing options?',
+                          style: AppTextStyles.of(context).body,
+                        ),
+                        TextButton.icon(
+                          onPressed: search.onTap,
+                          icon: const Icon(Icons.search_rounded, size: 18),
+                          label: Text(search.label),
+                        ),
+                        const Divider(),
+                      ],
+                      if (type != ScheduleItemType.activity) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          type == ScheduleItemType.hotel
+                              ? 'Enter your chosen stay below. Use the check-in date for '
+                                    'the itinerary day and include check-out in the details. '
+                                    'Book separately with the hotel or travel provider.'
+                              : 'Enter your chosen flight below. Saving it to the '
+                                    'itinerary does not book a ticket.',
+                          style: AppTextStyles.of(context).body,
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          key: const ValueKey('item-date'),
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () async {
+                            final now = DateTime.now();
+                            final picked = await showDatePicker(
+                              context: context,
+                              initialDate: date,
+                              firstDate: DateTime(now.year - 1),
+                              lastDate: DateTime(now.year + 3),
+                            );
+                            if (picked != null) {
+                              setDialogState(() => date = picked);
+                            }
+                          },
+                          child: Ink(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
                             ),
-                          ),
-                          Icon(
-                            Icons.edit_calendar_rounded,
-                            color: AppColors.of(context).textMuted,
-                            size: 18,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: titleController,
-                  autofocus: true,
-                  style: AppTextStyles.of(context).body,
-                  decoration: _itemInputDecoration(
-                    context,
-                    info.titleLabel,
-                    icon: info.icon,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: detailsController,
-                  style: AppTextStyles.of(context).body,
-                  decoration: _itemInputDecoration(context, info.detailsLabel),
-                ),
-                TripLocationField(
-                  location: location,
-                  query: () => titleController.text,
-                  service: placeService,
-                  onChanged: (value) => setDialogState(() {
-                    location = value;
-                    locationChanged = true;
-                  }),
-                ),
-                if (search != null) ...[
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () {
-                        Navigator.of(dialogContext).pop();
-                        search.onTap();
-                      },
-                      icon: Icon(
-                        Icons.search_rounded,
-                        color: AppColors.of(context).accentEnd,
-                        size: 18,
-                      ),
-                      label: Text(
-                        search.label,
-                        style: AppTextStyles.of(
-                          context,
-                        ).body.copyWith(color: AppColors.of(context).accentEnd),
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 22),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextButton(
-                        onPressed: () => Navigator.of(dialogContext).pop(),
-                        child: Text(
-                          'Cancel',
-                          style: AppTextStyles.of(context).button.copyWith(
-                            color: AppColors.of(context).textSecondary,
+                            decoration: _innerCard(context),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.calendar_today_rounded,
+                                  color: AppColors.of(context).accentEnd,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    formatScheduleDay(date),
+                                    style: AppTextStyles.of(context).body,
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.edit_calendar_rounded,
+                                  color: AppColors.of(context).textMuted,
+                                  size: 18,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: PrimaryButton(
-                        onPressed: () {
-                          final title = titleController.text.trim();
-                          if (title.isEmpty) return;
-                          Navigator.of(dialogContext).pop((
-                            date: date,
-                            title: title,
-                            details: detailsController.text.trim(),
-                            location: location,
-                            locationChanged: locationChanged,
-                          ));
-                        },
-                        label: suggest ? 'Suggest' : 'Save',
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: titleController,
+                        autofocus: search == null,
+                        style: AppTextStyles.of(context).body,
+                        decoration: _itemInputDecoration(
+                          context,
+                          info.titleLabel,
+                          icon: info.icon,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: detailsController,
+                        style: AppTextStyles.of(context).body,
+                        decoration: _itemInputDecoration(
+                          context,
+                          info.detailsLabel,
+                        ),
+                      ),
+                      TripLocationField(
+                        location: location,
+                        query: () => titleController.text,
+                        service: placeService,
+                        onChanged: (value) => setDialogState(() {
+                          location = value;
+                          locationChanged = true;
+                        }),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(),
+                      child: Text(
+                        'Cancel',
+                        style: AppTextStyles.of(context).button.copyWith(
+                          color: AppColors.of(context).textSecondary,
+                        ),
                       ),
                     ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: PrimaryButton(
+                      onPressed: () {
+                        final title = titleController.text.trim();
+                        if (title.isEmpty) return;
+                        Navigator.of(dialogContext).pop((
+                          date: date,
+                          title: title,
+                          details: detailsController.text.trim(),
+                          location: location,
+                          locationChanged: locationChanged,
+                        ));
+                      },
+                      label: suggest ? 'Suggest' : 'Save',
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),

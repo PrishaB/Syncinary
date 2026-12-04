@@ -20,11 +20,15 @@ class itinerary_builder extends StatefulWidget {
     super.key,
     this.initialSearchType = SearchType.flights,
     this.onFlightSelected,
+    this.suggestFlight = false,
+    this.service,
   });
 
-  /// Which way the Flights/Hotels toggle on the last step starts out.
+  /// Which search form opens first.
   final SearchType initialSearchType;
   final Future<void> Function(Map<String, dynamic>)? onFlightSelected;
+  final bool suggestFlight;
+  final AmadeusService? service;
 
   @override
   State<itinerary_builder> createState() => _itineraryState();
@@ -33,6 +37,7 @@ class itinerary_builder extends StatefulWidget {
 class _itineraryState extends State<itinerary_builder> {
   final TextEditingController _startController = TextEditingController();
   final TextEditingController _endController = TextEditingController();
+  final TextEditingController _hotelController = TextEditingController();
   Airport? _originAirport;
   Airport? _destinationAirport;
 
@@ -40,6 +45,7 @@ class _itineraryState extends State<itinerary_builder> {
   void dispose() {
     _startController.dispose();
     _endController.dispose();
+    _hotelController.dispose();
     super.dispose();
   }
 
@@ -49,8 +55,12 @@ class _itineraryState extends State<itinerary_builder> {
   int _passengers = 1;
   late SearchType _searchType = widget.initialSearchType;
   bool _loading = false;
+  bool get _isHotel => _searchType == SearchType.hotels;
+  late final AmadeusService _service = widget.service ?? AmadeusService();
 
   void updateDisplay(int display) {
+    if (_loading) return;
+    FocusScope.of(context).unfocus();
     setState(() {
       currentDisplay = display;
     });
@@ -60,30 +70,77 @@ class _itineraryState extends State<itinerary_builder> {
   Widget build(BuildContext context) {
     // ── Step labels & icons for the nav bar ──
     final steps = [
-      _StepInfo(Icons.flight_takeoff_rounded, 'From', 0),
-      _StepInfo(Icons.flight_land_rounded, 'Destination', 1),
-      _StepInfo(Icons.calendar_month_rounded, 'Dates', 2),
-      _StepInfo(Icons.group_rounded, 'Travelers', 3),
+      _StepInfo(Icons.search_rounded, '1. Search', 0),
+      _StepInfo(Icons.calendar_month_rounded, '2. Dates', 1),
+      _StepInfo(Icons.group_rounded, '3. Review', 2),
     ];
 
     final List<Widget> screens = [
-      // ── Screen 0: Origin ──
+      // Choose the search type before asking for its relevant fields.
       _buildStepBody(
-        icon: Icons.flight_takeoff_rounded,
-        heading: 'Where are you starting from?',
-        subtitle: 'Enter your departure city or airport code',
+        icon: _isHotel ? Icons.hotel_rounded : Icons.flight_rounded,
+        heading: _isHotel ? 'Find a place to stay' : 'Find a flight',
+        subtitle: _isHotel
+            ? 'Compare hotels in your destination.'
+            : 'Choose your departure and arrival airports.',
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AirportSearchField(
-              key: const ValueKey('origin-airport'),
-              controller: _startController,
-              label: 'Departure airport',
-              onSelected: (airport) => setState(() => _originAirport = airport),
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: AppDecorations.glassCard(context),
+              child: Row(
+                children: [
+                  for (final type in SearchType.values)
+                    Expanded(
+                      child: _TypeToggleButton(
+                        icon: type == SearchType.flights
+                            ? Icons.flight_rounded
+                            : Icons.hotel_rounded,
+                        label: type == SearchType.flights
+                            ? 'Flights'
+                            : 'Hotels',
+                        isActive: _searchType == type,
+                        onTap: () => setState(() => _searchType = type),
+                      ),
+                    ),
+                ],
+              ),
             ),
+            const SizedBox(height: 24),
+            if (_isHotel)
+              TextField(
+                key: const ValueKey('hotel-destination'),
+                controller: _hotelController,
+                style: AppTextStyles.of(context).body,
+                decoration: AppDecorations.inputDecoration(
+                  context,
+                  label: 'City or destination',
+                  prefixIcon: Icons.location_on_outlined,
+                ),
+              )
+            else ...[
+              AirportSearchField(
+                key: const ValueKey('origin-airport'),
+                controller: _startController,
+                label: 'Departure airport',
+                onSelected: (airport) =>
+                    setState(() => _originAirport = airport),
+              ),
+              const SizedBox(height: 16),
+              AirportSearchField(
+                key: const ValueKey('destination-airport'),
+                controller: _endController,
+                label: 'Arrival airport',
+                onSelected: (airport) =>
+                    setState(() => _destinationAirport = airport),
+              ),
+            ],
             const SizedBox(height: 28),
             PrimaryButton(
-              onPressed: () => updateDisplay(1),
+              onPressed: () {
+                if (_validateDestination()) updateDisplay(1);
+              },
               label: 'Continue',
               icon: Icons.arrow_forward_rounded,
             ),
@@ -91,36 +148,13 @@ class _itineraryState extends State<itinerary_builder> {
         ),
       ),
 
-      // ── Screen 1: Destination ──
-      _buildStepBody(
-        icon: Icons.flight_land_rounded,
-        heading: 'Choose your destination',
-        subtitle: 'Enter the city or airport code you\'re flying to',
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AirportSearchField(
-              key: const ValueKey('destination-airport'),
-              controller: _endController,
-              label: 'Arrival airport',
-              onSelected: (airport) =>
-                  setState(() => _destinationAirport = airport),
-            ),
-            const SizedBox(height: 28),
-            PrimaryButton(
-              onPressed: () => updateDisplay(2),
-              label: 'Continue',
-              icon: Icons.arrow_forward_rounded,
-            ),
-          ],
-        ),
-      ),
-
-      // ── Screen 2: Dates ──
+      // Dates use the language and requirements of the chosen search.
       _buildStepBody(
         icon: Icons.calendar_month_rounded,
-        heading: 'Pick your travel dates',
-        subtitle: 'Select departure and arrival dates for your trip',
+        heading: _isHotel ? 'When are you staying?' : 'When are you flying?',
+        subtitle: _isHotel
+            ? 'Choose your check-in and check-out dates.'
+            : 'Choose a departure date. Add a return date for a round trip.',
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -128,13 +162,15 @@ class _itineraryState extends State<itinerary_builder> {
             _DatePickerTile(
               icon: Icons.event_rounded,
               label: _departureDate == null
-                  ? 'No departure date selected'
-                  : 'Departure: ${_departureDate!.toLocal().toString().split(' ')[0]}',
+                  ? (_isHotel
+                        ? 'Choose check-in date'
+                        : 'Choose departure date')
+                  : '${_isHotel ? 'Check-in' : 'Departure'}: ${_formatDate(_departureDate!)}',
               isSet: _departureDate != null,
               onTap: () async {
                 final picked = await showDatePicker(
                   context: context,
-                  initialDate: DateTime.now(),
+                  initialDate: _departureDate ?? DateTime.now(),
                   firstDate: DateTime.now(),
                   lastDate: DateTime.now().add(const Duration(days: 365)),
                 );
@@ -154,23 +190,32 @@ class _itineraryState extends State<itinerary_builder> {
             _DatePickerTile(
               icon: Icons.event_available_rounded,
               label: _returnDate == null
-                  ? 'No return date selected'
-                  : 'Return: ${_returnDate!.toLocal().toString().split(' ')[0]}',
+                  ? (_isHotel
+                        ? 'Choose check-out date'
+                        : 'Return date (optional)')
+                  : '${_isHotel ? 'Check-out' : 'Return'}: ${_formatDate(_returnDate!)}',
               isSet: _returnDate != null,
               onTap: () async {
                 final firstAvailable = _departureDate ?? DateTime.now();
                 final picked = await showDatePicker(
                   context: context,
-                  initialDate: firstAvailable,
+                  initialDate: _returnDate ?? firstAvailable,
                   firstDate: firstAvailable,
                   lastDate: DateTime.now().add(const Duration(days: 365)),
                 );
                 if (picked != null) setState(() => _returnDate = picked);
               },
             ),
+            if (!_isHotel && _returnDate != null)
+              TextButton(
+                onPressed: () => setState(() => _returnDate = null),
+                child: const Text('Use one-way flight instead'),
+              ),
             const SizedBox(height: 28),
             PrimaryButton(
-              onPressed: () => updateDisplay(3),
+              onPressed: () {
+                if (_validateDates()) updateDisplay(2);
+              },
               label: 'Continue',
               icon: Icons.arrow_forward_rounded,
             ),
@@ -178,11 +223,13 @@ class _itineraryState extends State<itinerary_builder> {
         ),
       ),
 
-      //Enter # travellers and want to search for hotel or flight
+      // Review the existing search inputs before requesting results.
       _buildStepBody(
         icon: Icons.group_rounded,
-        heading: 'Who\'s traveling?',
-        subtitle: 'Set passenger count and what you\'re searching for',
+        heading: 'Review your search',
+        subtitle: _isHotel
+            ? 'Confirm your stay and number of adult guests.'
+            : 'Confirm your route, dates, and number of adults.',
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -208,7 +255,7 @@ class _itineraryState extends State<itinerary_builder> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          '$_passengers ${_passengers == 1 ? 'passenger' : 'passengers'}',
+                          '$_passengers ${_passengers == 1 ? 'adult' : 'adults'}',
                           style: AppTextStyles.of(context).body,
                         ),
                       ),
@@ -237,37 +284,34 @@ class _itineraryState extends State<itinerary_builder> {
               ),
             ),
             const SizedBox(height: 20),
-            //toggle between searching for flights or hotels
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: AppColors.of(context).surfaceLight,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.of(context).border),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(_isHotel ? 'Destination' : 'Route'),
+              subtitle: Text(
+                _isHotel
+                    ? (_hotelController.text.trim().isEmpty
+                          ? 'Choose a destination'
+                          : _hotelController.text.trim())
+                    : '${_originAirport?.code ?? 'From'} → ${_destinationAirport?.code ?? 'To'}',
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _TypeToggleButton(
-                      icon: Icons.flight_rounded,
-                      label: 'Flights',
-                      isActive: _searchType == SearchType.flights,
-                      onTap: () =>
-                          setState(() => _searchType = SearchType.flights),
-                    ),
-                  ),
-                  Expanded(
-                    child: _TypeToggleButton(
-                      icon: Icons.hotel_rounded,
-                      label: 'Hotels',
-                      isActive: _searchType == SearchType.hotels,
-                      onTap: () =>
-                          setState(() => _searchType = SearchType.hotels),
-                    ),
-                  ),
-                ],
+              trailing: const Icon(Icons.edit_outlined),
+              onTap: () => updateDisplay(0),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(_isHotel ? 'Stay dates' : 'Travel dates'),
+              subtitle: Text(
+                [
+                  _departureDate == null
+                      ? 'Choose ${_isHotel ? 'check-in' : 'departure'} date'
+                      : _formatDate(_departureDate!),
+                  _returnDate == null
+                      ? (_isHotel ? 'Choose check-out date' : 'One-way')
+                      : _formatDate(_returnDate!),
+                ].join(' · '),
               ),
+              trailing: const Icon(Icons.edit_outlined),
+              onTap: () => updateDisplay(1),
             ),
             const SizedBox(height: 28),
             PrimaryButton(
@@ -285,7 +329,7 @@ class _itineraryState extends State<itinerary_builder> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Plan a trip'),
+        title: const Text('Search flights & hotels'),
         shape: Border(bottom: BorderSide(color: AppColors.of(context).border)),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(64),
@@ -354,7 +398,10 @@ class _itineraryState extends State<itinerary_builder> {
           switchOutCurve: Curves.easeInCubic,
           child: KeyedSubtree(
             key: ValueKey(currentDisplay),
-            child: screens[currentDisplay],
+            child: AbsorbPointer(
+              absorbing: _loading,
+              child: screens[currentDisplay],
+            ),
           ),
         ),
       ),
@@ -403,8 +450,18 @@ class _itineraryState extends State<itinerary_builder> {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: AppDecorations.glassCard(context),
-                child: child,
+                child: Material(color: Colors.transparent, child: child),
               ),
+              if (currentDisplay > 0) ...[
+                const SizedBox(height: 12),
+                TextButton.icon(
+                  onPressed: _loading
+                      ? null
+                      : () => updateDisplay(currentDisplay - 1),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  label: const Text('Back'),
+                ),
+              ],
             ],
           ),
         ),
@@ -420,30 +477,60 @@ class _itineraryState extends State<itinerary_builder> {
     return '$y-$m-$d';
   }
 
-  Future<void> _handleSearch() async {
-    if (_startController.text.isEmpty ||
-        _endController.text.isEmpty ||
-        _departureDate == null) {
-      return;
+  bool _showValidation(String message, int step) {
+    updateDisplay(step);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+    return false;
+  }
+
+  bool _validateDestination() {
+    if (_isHotel) {
+      return _hotelController.text.trim().isNotEmpty ||
+          _showValidation('Enter a city or destination for your stay.', 0);
     }
+    if (_originAirport == null || _destinationAirport == null) {
+      return _showValidation(
+        'Select a departure and arrival airport from the suggestions.',
+        0,
+      );
+    }
+    if (_originAirport!.code == _destinationAirport!.code) {
+      return _showValidation(
+        'Choose different departure and arrival airports.',
+        0,
+      );
+    }
+    return true;
+  }
+
+  bool _validateDates() {
+    if (_departureDate == null) {
+      return _showValidation(
+        'Choose a ${_isHotel ? 'check-in' : 'departure'} date.',
+        1,
+      );
+    }
+    if (_isHotel && _returnDate == null) {
+      return _showValidation('Choose a check-out date.', 1);
+    }
+    return true;
+  }
+
+  Future<void> _handleSearch() async {
+    if (_loading || !_validateDestination() || !_validateDates()) return;
 
     // Hotel search
     if (_searchType == SearchType.hotels) {
-      if (_returnDate == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please select a check-out date.')),
-        );
-        return;
-      }
-
       setState(() => _loading = true);
 
       List<dynamic> results = const [];
       String? errorMessage;
 
       try {
-        results = await AmadeusService().searchHotels(
-          location: _endController.text.trim(),
+        results = await _service.searchHotels(
+          location: _hotelController.text.trim(),
           checkInDate: _formatDate(_departureDate!),
           checkOutDate: _formatDate(_returnDate!),
           adults: _passengers,
@@ -464,30 +551,20 @@ class _itineraryState extends State<itinerary_builder> {
 
       Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => HotelSearch(initialResults: results)),
-      );
-
-      return;
-    }
-
-    if (_originAirport == null || _destinationAirport == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Select a departure and arrival airport from the suggestions.',
+        MaterialPageRoute(
+          builder: (_) => HotelSearch(
+            initialResults: results,
+            searchSummary:
+                '${_hotelController.text.trim()} · '
+                '${_formatDate(_departureDate!)} – ${_formatDate(_returnDate!)} · '
+                '$_passengers ${_passengers == 1 ? 'adult' : 'adults'}',
           ),
         ),
       );
+
       return;
     }
-    if (_originAirport!.code == _destinationAirport!.code) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Choose different departure and arrival airports.'),
-        ),
-      );
-      return;
-    }
+
     setState(() => _loading = true);
 
     final origin = _originAirport!.code;
@@ -500,7 +577,7 @@ class _itineraryState extends State<itinerary_builder> {
     List<dynamic> results = const [];
     String? errorMessage;
     try {
-      results = await AmadeusService().searchFlights(
+      results = await _service.searchFlights(
         origin: origin,
         destination: destination,
         departureDate: departureDateStr,
@@ -535,6 +612,8 @@ class _itineraryState extends State<itinerary_builder> {
           returnDate: returnDateStr,
           adults: _passengers,
           onFlightSelected: widget.onFlightSelected,
+          suggestFlight: widget.suggestFlight,
+          service: _service,
         ),
       ),
     );
