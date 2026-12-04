@@ -16,6 +16,7 @@ import 'groups/group_preferences_page.dart';
 import '../widgets/trip_location_picker.dart';
 import '../widgets/suggestions_section.dart';
 import 'itinerary_builder.dart';
+import 'amadeus_service.dart';
 import 'trip_map_page.dart';
 
 /// Itinerary landing page ("Schedule Builder"): an AI advisor panel (FR-104
@@ -79,6 +80,7 @@ class ScheduleBuilderPage extends StatefulWidget {
     required this.group,
     ScheduleService? service,
     this.placeService,
+    this.searchService,
     RecommendationService? recommendationService,
   }) : _service = service,
        _recommendationService = recommendationService;
@@ -86,6 +88,7 @@ class ScheduleBuilderPage extends StatefulWidget {
   final Group group;
   final ScheduleService? _service;
   final PlaceService? placeService;
+  final AmadeusService? searchService;
   final RecommendationService? _recommendationService;
 
   @override
@@ -271,10 +274,21 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
         builder: (_) => itinerary_builder(
           initialSearchType: searchType,
           onFlightSelected: _addSelectedFlight,
+          onFlightFlowCompleted: _returnFromFlightSearch,
           suggestFlight: !_isAdmin,
+          service: widget.searchService,
         ),
       ),
     );
+  }
+
+  void _returnFromFlightSearch() {
+    if (!mounted) return;
+    final itineraryRoute = ModalRoute.of(context);
+    if (itineraryRoute == null) return;
+    // Close the results, search form, and underlying Add Flight dialog while
+    // keeping this itinerary and any earlier group routes in place.
+    Navigator.of(context).popUntil((route) => route == itineraryRoute);
   }
 
   Future<void> _addSelectedFlight(Map<String, dynamic> offer) async {

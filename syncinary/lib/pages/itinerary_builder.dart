@@ -20,6 +20,7 @@ class itinerary_builder extends StatefulWidget {
     super.key,
     this.initialSearchType = SearchType.flights,
     this.onFlightSelected,
+    this.onFlightFlowCompleted,
     this.suggestFlight = false,
     this.service,
   });
@@ -27,6 +28,7 @@ class itinerary_builder extends StatefulWidget {
   /// Which search form opens first.
   final SearchType initialSearchType;
   final Future<void> Function(Map<String, dynamic>)? onFlightSelected;
+  final VoidCallback? onFlightFlowCompleted;
   final bool suggestFlight;
   final AmadeusService? service;
 
@@ -612,6 +614,7 @@ class _itineraryState extends State<itinerary_builder> {
           returnDate: returnDateStr,
           adults: _passengers,
           onFlightSelected: widget.onFlightSelected,
+          onFlightFlowCompleted: widget.onFlightFlowCompleted,
           suggestFlight: widget.suggestFlight,
           service: _service,
         ),

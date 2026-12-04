@@ -1,9 +1,21 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:syncinary/models/group.dart';
 import 'package:syncinary/pages/amadeus_service.dart';
 import 'package:syncinary/pages/flight_search.dart';
 import 'package:syncinary/pages/hotel_search.dart';
 import 'package:syncinary/pages/itinerary_builder.dart';
+import 'package:syncinary/pages/schedule_builder_page.dart';
+import 'package:syncinary/services/airport_service.dart';
+import 'package:syncinary/services/recommendation_service.dart';
+import 'package:syncinary/services/schedule_service.dart';
 import 'package:syncinary/theme/app_theme.dart';
 import 'package:syncinary/widgets/airport_search_field.dart';
 
@@ -41,6 +53,15 @@ class _SearchService extends AmadeusService {
       'booking_request': {'url': 'https://example.com/booking'},
     },
   ];
+
+  @override
+  Future<List<dynamic>> searchFlights({
+    required String origin,
+    required String destination,
+    required String departureDate,
+    int adults = 1,
+    String? returnDate,
+  }) async => [_flight()];
 
   @override
   Future<List<dynamic>> searchHotels({
@@ -95,6 +116,159 @@ Future<void> _tap(WidgetTester tester, String label) async {
 }
 
 void main() {
+  for (final roundTrip in [false, true]) {
+    testWidgets(
+      '[101-3] Saving the ${roundTrip ? 'return' : 'one-way'} flight returns to the existing itinerary',
+      (tester) async {
+        final service = ScheduleService(
+          firestore: FakeFirebaseFirestore(),
+          auth: MockFirebaseAuth(signedIn: true, mockUser: MockUser(uid: 'me')),
+        );
+        final group = Group(
+          id: 'trip',
+          name: 'Test Trip',
+          members: [
+            GroupMember(
+              id: 'me',
+              username: 'Me',
+              email: 'me@example.com',
+              role: GroupRole.admin,
+            ),
+          ],
+        );
+        final advisor = RecommendationService(
+          client: MockClient(
+            (_) async => http.Response(
+              jsonEncode({
+                'ok': false,
+                'error': 'empty_payload',
+                'message': 'No recommendations',
+              }),
+              422,
+            ),
+          ),
+          idTokenProvider: () async => null,
+        );
+        final navigator = GlobalKey<NavigatorState>();
+        // Keep a group route below the planner to catch over-popping to home.
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(),
+            navigatorKey: navigator,
+            home: const Scaffold(body: Text('Group screen')),
+          ),
+        );
+        navigator.currentState!.push(
+          MaterialPageRoute<void>(
+            builder: (_) => ScheduleBuilderPage(
+              group: group,
+              service: service,
+              searchService: _SearchService(),
+              recommendationService: advisor,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final plannerState = tester.state(find.byType(ScheduleBuilderPage));
+        await _tap(tester, 'Add Flight');
+        await _tap(tester, 'Search flights');
+
+        // Select confirmed airports without calling the external suggestions API.
+        for (final entry in {
+          'origin-airport': 'ORD',
+          'destination-airport': 'SFO',
+        }.entries) {
+          final field = tester.widget<AirportSearchField>(
+            find.byKey(ValueKey(entry.key)),
+          );
+          final airport = Airport(
+            code: entry.value,
+            name: entry.value,
+            address: '',
+          );
+          field.controller.text = airport.label;
+          field.onSelected(airport);
+        }
+        await tester.pumpAndSettle();
+        await _tap(tester, 'Continue');
+        await _tap(tester, 'Choose departure date');
+        await _tap(tester, 'OK');
+        if (roundTrip) {
+          await _tap(tester, 'Return date (optional)');
+          await _tap(tester, 'OK');
+        }
+        await _tap(tester, 'Continue');
+        await _tap(tester, 'Search Flights');
+
+        if (roundTrip) {
+          await _tap(tester, 'Add outbound to itinerary');
+          expect(find.byType(flight_search), findsOneWidget);
+          expect((await service.itemsStream('trip').first).length, 1);
+          await _tap(tester, 'Choose return flight');
+          await _tap(tester, 'View booking options');
+          await _tap(tester, 'Add return to itinerary');
+        } else {
+          await _tap(tester, 'Add to itinerary');
+        }
+
+        expect(find.byType(ScheduleBuilderPage), findsOneWidget);
+        expect(
+          tester.state(find.byType(ScheduleBuilderPage)),
+          same(plannerState),
+        );
+        expect(find.byType(flight_search, skipOffstage: false), findsNothing);
+        expect(
+          find.byType(itinerary_builder, skipOffstage: false),
+          findsNothing,
+        );
+        expect(find.byType(Dialog), findsNothing);
+        final items = await service.itemsStream('trip').first;
+        expect(items.length, roundTrip ? 2 : 1);
+        expect(find.text(items.last.title), findsOneWidget);
+        // The earlier group route is still available via the planner's Back.
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('Group screen'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    '[101-3] A failed or pending flight save does not finish the search',
+    (tester) async {
+      final pending = Completer<void>();
+      var fail = true;
+      var completions = 0;
+      await tester.pumpWidget(
+        _wrap(
+          flight_search(
+            title: 'Flight Results',
+            initialResults: [_flight()],
+            origin: 'ORD',
+            destination: 'SFO',
+            departureDate: '2027-01-10',
+            onFlightSelected: (_) =>
+                fail ? pending.future : Future<void>.value(),
+            onFlightFlowCompleted: () => completions++,
+          ),
+        ),
+      );
+      await tester.ensureVisible(find.text('Add to itinerary'));
+      await tester.tap(find.text('Add to itinerary'));
+      await tester.pump();
+      expect(completions, 0);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      pending.completeError(Exception('Save failed'));
+      await tester.pumpAndSettle();
+      expect(completions, 0);
+      expect(find.textContaining('Could not add flight'), findsOneWidget);
+      fail = false;
+      await _tap(tester, 'Add to itinerary');
+      expect(completions, 1);
+    },
+  );
+
   testWidgets(
     '[201-1] Hotel search asks only for destination, stay dates and adults',
     (tester) async {

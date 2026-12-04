@@ -21,6 +21,7 @@ class flight_search extends StatefulWidget {
     this.adults = 1,
     this.isReturnLeg = false,
     this.onFlightSelected,
+    this.onFlightFlowCompleted,
     this.suggestFlight = false,
     this.service,
     this.recommendationService,
@@ -38,6 +39,9 @@ class flight_search extends StatefulWidget {
   /// Called when a flight is added to the itinerary.
   /// Without a callback, the Add to Itinerary button is disabled.
   final Future<void> Function(Map<String, dynamic>)? onFlightSelected;
+
+  /// Returns to the caller's itinerary after a one-way or return leg is saved.
+  final VoidCallback? onFlightFlowCompleted;
   final bool suggestFlight;
   final AmadeusService? service;
 
@@ -88,6 +92,9 @@ class _flightSearchState extends State<flight_search> {
 
     try {
       await widget.onFlightSelected!(Map<String, dynamic>.from(offer));
+      if (mounted && !_isRoundTripOutbound) {
+        widget.onFlightFlowCompleted?.call();
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -133,6 +140,7 @@ class _flightSearchState extends State<flight_search> {
               adults: widget.adults,
               isReturnLeg: true,
               onFlightSelected: widget.onFlightSelected,
+              onFlightFlowCompleted: widget.onFlightFlowCompleted,
               suggestFlight: widget.suggestFlight,
               service: _service,
             ),
