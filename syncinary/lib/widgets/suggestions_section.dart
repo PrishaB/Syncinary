@@ -21,16 +21,17 @@ class ItineraryAction {
   final Future<void> Function(Destination, Recommendation) onAdd;
 }
 
-/// FR-104 suggestions panel: fetches when it first has a [searchContext], and
-/// again only when the context would send a different request. Renders one
-/// of four states — loading, success, empty, or error with retry. It owns its
-/// future independently of whatever page embeds it, so a slow or failed
-/// recommendation never blocks the rest of that page's content.
+/// FR-104 suggestions panel. Shows the group's latest saved recommendation
+/// and calls the proxy only when none is saved yet or the user taps Refresh
+/// (each call is billed). Later changes to [searchContext] just flag the
+/// result as out of date. Renders one of four states — loading, success,
+/// empty, or error with retry — independently of whatever page embeds it, so
+/// a slow or failed recommendation never blocks the rest of that page.
 ///
 /// A null [searchContext] means the host is still loading what goes in the
-/// request; the panel shows the loading state without fetching.
-/// [embedded] drops the outer card, for hosts that already sit in one.
-/// [itineraryAction], when set, adds a button to each destination tile.
+/// request; the panel shows the loading state without fetching. A different
+/// group reloads. [embedded] drops the outer card, for hosts that already sit
+/// in one. [itineraryAction], when set, adds a button to each destination tile.
 class SuggestionsSection extends StatefulWidget {
   const SuggestionsSection({
     super.key,
@@ -52,34 +53,89 @@ class SuggestionsSection extends StatefulWidget {
 }
 
 class _SuggestionsSectionState extends State<SuggestionsSection> {
-  Future<RecommendationResult>? _future;
   final _busy = <String>{};
+  SavedRecommendation? _saved;
+  bool _loading = true;
+  bool _failed = false;
+  bool _noData = false;
+  bool _refreshing = false;
+  bool _refreshFailed = false;
+  bool _stale = false;
+  // The context the shown recommendation was loaded or refreshed for.
+  SearchContext? _basis;
+  // Bumped on each load so a result for an earlier group is dropped.
+  int _loadId = 0;
 
   @override
   void initState() {
     super.initState();
-    _fetch();
+    if (widget.searchContext != null) _load();
   }
 
   @override
   void didUpdateWidget(SuggestionsSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     final searchContext = widget.searchContext;
-    final old = oldWidget.searchContext;
-    if (searchContext != null &&
-        (old == null || !searchContext.sameRequestAs(old))) {
-      _fetch();
+    if (searchContext == null) return;
+    final basis = _basis;
+    if (basis == null || basis.groupId != searchContext.groupId) {
+      _load();
+    } else if (!_stale && !searchContext.sameRequestAs(basis)) {
+      setState(() => _stale = true);
     }
   }
 
-  void _fetch() {
+  /// Reads the saved recommendation; asks the proxy once only if none exists.
+  /// A failed read is an error, never a reason to call the proxy.
+  Future<void> _load() async {
+    final searchContext = widget.searchContext!;
+    final loadId = ++_loadId;
+    setState(() {
+      _basis = searchContext;
+      _saved = null;
+      _loading = true;
+      _failed = _noData = _refreshing = _refreshFailed = _stale = false;
+    });
+    var result = await widget.service.loadLatestSaved(searchContext.groupId);
+    if (result is NoSavedRecommendation) {
+      result = await widget.service.fetchRecommendations(searchContext);
+    }
+    if (!mounted || loadId != _loadId) return;
+    setState(() {
+      _loading = false;
+      if (result is RecommendationSuccess) {
+        _saved = result.saved;
+      } else {
+        // empty_payload means "not enough data to recommend from", not a
+        // failure worth alarming the user about.
+        _noData = result is RecommendationFailure &&
+            result.error == RecommendationError.emptyPayload;
+        _failed = !_noData;
+      }
+    });
+  }
+
+  Future<void> _refresh() async {
     final searchContext = widget.searchContext;
-    if (searchContext != null) {
-      _future = widget.service.fetchRecommendations(searchContext);
-    }
+    if (searchContext == null || _refreshing) return;
+    final loadId = _loadId;
+    setState(() {
+      _refreshing = true;
+      _refreshFailed = false;
+    });
+    final result = await widget.service.fetchRecommendations(searchContext);
+    if (!mounted || loadId != _loadId) return;
+    setState(() {
+      _refreshing = false;
+      if (result is RecommendationSuccess) {
+        _saved = result.saved;
+        _basis = searchContext;
+        _stale = false;
+      } else {
+        _refreshFailed = true;
+      }
+    });
   }
-
-  void _retry() => setState(_fetch);
 
   Future<void> _add(
     ItineraryAction action,
@@ -96,28 +152,13 @@ class _SuggestionsSectionState extends State<SuggestionsSection> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<RecommendationResult>(
-      future: _future,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return _loadingCard();
-        }
-        final result = snapshot.data;
-        if (result is RecommendationSuccess) {
-          return result.data.destinations.isEmpty
-              ? _emptyCard()
-              : _successCard(result.data);
-        }
-        if (result is RecommendationFailure) {
-          // empty_payload means "not enough data to recommend from", not a
-          // failure worth alarming the user about.
-          return result.error == RecommendationError.emptyPayload
-              ? _emptyCard()
-              : _errorCard();
-        }
-        return _emptyCard();
-      },
-    );
+    final saved = _saved;
+    if (_loading) return _loadingCard();
+    if (_failed) return _errorCard();
+    if (saved == null || _noData || saved.data.destinations.isEmpty) {
+      return _emptyCard();
+    }
+    return _successCard(saved.data, saved.createdAt);
   }
 
   Widget _card({required Key key, required Widget child}) => widget.embedded
@@ -206,7 +247,7 @@ class _SuggestionsSectionState extends State<SuggestionsSection> {
           alignment: Alignment.centerRight,
           child: TextButton.icon(
             key: const Key('suggestions-retry'),
-            onPressed: _retry,
+            onPressed: _load,
             icon: Icon(
               Icons.refresh_rounded,
               size: 18,
@@ -224,7 +265,7 @@ class _SuggestionsSectionState extends State<SuggestionsSection> {
     ),
   );
 
-  Widget _successCard(Recommendation data) => _card(
+  Widget _successCard(Recommendation data, DateTime createdAt) => _card(
     key: const Key('suggestions-success'),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -245,6 +286,8 @@ class _SuggestionsSectionState extends State<SuggestionsSection> {
             ),
           ],
         ),
+        const SizedBox(height: 6),
+        _refreshBar(createdAt),
         const SizedBox(height: 10),
         Text(
           data.summary,
@@ -266,6 +309,63 @@ class _SuggestionsSectionState extends State<SuggestionsSection> {
       ],
     ),
   );
+
+  Widget _refreshBar(DateTime createdAt) {
+    final colors = AppColors.of(context);
+    final caption = AppTextStyles.of(context).caption;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text('Generated ${_ago(createdAt)}', style: caption),
+            ),
+            if (_refreshing)
+              SizedBox(
+                key: const Key('suggestions-refreshing'),
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: colors.accentEnd,
+                ),
+              )
+            else
+              TextButton.icon(
+                key: const Key('suggestions-refresh'),
+                onPressed: _refresh,
+                icon: Icon(Icons.refresh_rounded, size: 18, color: colors.accentEnd),
+                label: Text(
+                  'Refresh',
+                  style: caption.copyWith(color: colors.accentEnd),
+                ),
+              ),
+          ],
+        ),
+        if (_stale && !_refreshing)
+          Text(
+            'Your plan changed. Refresh for new suggestions.',
+            key: const Key('suggestions-stale'),
+            style: caption.copyWith(color: colors.warning),
+          ),
+        if (_refreshFailed)
+          Text(
+            "Couldn't refresh. Showing the previous suggestions.",
+            key: const Key('suggestions-refresh-error'),
+            style: caption.copyWith(color: colors.warning),
+          ),
+      ],
+    );
+  }
+
+  static String _ago(DateTime time) {
+    final age = DateTime.now().difference(time);
+    if (age.inMinutes < 1) return 'just now';
+    if (age.inHours < 1) return '${age.inMinutes} min ago';
+    if (age.inDays < 1) return '${age.inHours} h ago';
+    return '${age.inDays} d ago';
+  }
 
   Widget _destinationTile(Destination destination, Recommendation data) {
     final activityCount = data.activitiesFor(destination.id).length;
