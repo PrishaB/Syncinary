@@ -87,9 +87,11 @@ Group _nycGroup() => Group(
 /// A recommendations service that answers via [handler] and records calls.
 RecommendationService _advisor(
   List<http.Request> requests,
-  Future<http.Response> Function() handler,
-) =>
+  Future<http.Response> Function() handler, {
+  FirebaseFirestore? firestore,
+}) =>
     RecommendationService(
+      firestore: firestore ?? FakeFirebaseFirestore(),
       client: MockClient((request) {
         requests.add(request);
         return handler();
@@ -794,22 +796,31 @@ void main() {
       ]);
     });
 
-    testWidgets('schedule changes refetch with the new items; layout changes do not',
+    testWidgets('[104-6] schedule changes only flag the suggestions; layout changes do not',
         (tester) async {
       final requests = <http.Request>[];
       final service = await _pumpPage(tester,
           advisor: _advisor(requests, () async => _suggestions()));
       expect(requests, hasLength(1));
+      expect(find.byKey(const Key('suggestions-stale')), findsNothing);
 
       await service.addItem('nyc',
           date: DateTime(2026, 5, 3), type: ScheduleItemType.activity, title: 'Hike');
       await tester.pumpAndSettle();
       expect(find.text('Hike'), findsOneWidget);
+      expect(requests, hasLength(1));
+      expect(find.byKey(const Key('suggestions-stale')), findsOneWidget);
+
+      final refresh = find.byKey(const Key('suggestions-refresh'));
+      await tester.ensureVisible(refresh);
+      await tester.tap(refresh);
+      await tester.pumpAndSettle();
       expect(requests, hasLength(2));
       final body = jsonDecode(requests.last.body) as Map<String, dynamic>;
       expect(body['travelResults'], [
         {'type': 'activity', 'name': 'Hike', 'departureTime': '2026-05-03'},
       ]);
+      expect(find.byKey(const Key('suggestions-stale')), findsNothing);
 
       tester.view.physicalSize = const Size(500, 1600);
       await tester.pumpAndSettle();
@@ -852,6 +863,7 @@ void main() {
       List<http.Request>? requests,
       String uid = 'me-uid',
       bool dated = true,
+      FirebaseFirestore? savedDb,
       ScheduleService Function(FakeFirebaseFirestore, String uid)? makeService,
       Future<void> Function(ScheduleService admin)? seed,
     }) async {
@@ -864,7 +876,8 @@ void main() {
       await tester.pumpWidget(makeTestableWidget(ScheduleBuilderPage(
         group: _rolesGroup(),
         service: service,
-        recommendationService: _advisor(requests ?? [], () async => itinerary(dated: dated)),
+        recommendationService: _advisor(requests ?? [], () async => itinerary(dated: dated),
+            firestore: savedDb),
       )));
       await tester.pumpAndSettle();
     }
@@ -912,6 +925,24 @@ void main() {
       expect(docs.map((d) => d['status']).toSet(), {'approved'});
       expect(docs.map((d) => d['source']).toSet(), {'ai'});
       expect(docs.map((d) => d['sourceDestination']).toSet(), {'Miami'});
+    });
+
+    testWidgets('[104-6] an admin can add a saved recommendation without a new request',
+        (tester) async {
+      final savedDb = FakeFirebaseFirestore();
+      final saved = jsonDecode(itinerary().body) as Map<String, dynamic>;
+      await savedDb.collection('groups').doc('nyc').collection('previousRecommendations').add(
+          {'data': saved['data'], 'createdAt': Timestamp.now(), 'groupId': 'nyc'});
+      final requests = <http.Request>[];
+      await pump(tester, requests: requests, savedDb: savedDb);
+
+      await tapAdd(tester);
+      await tester.tap(find.text('Add 2 items'));
+      await tester.pumpAndSettle();
+
+      expect(requests, isEmpty);
+      expect(_dayPlanCard('Beach walk'), findsOneWidget);
+      expect((await stored()).map((d) => d['sourceDestination']).toSet(), {'Miami'});
     });
 
     testWidgets('a member suggests: labels say Suggest and the items await approval',
