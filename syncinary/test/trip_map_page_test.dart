@@ -12,6 +12,7 @@ import 'package:http/testing.dart';
 import 'package:syncinary/models/group.dart';
 import 'package:syncinary/models/schedule.dart';
 import 'package:syncinary/models/trip_location.dart';
+import 'package:syncinary/services/recommendation_to_schedule.dart';
 import 'package:syncinary/pages/schedule_builder_page.dart';
 import 'package:syncinary/pages/trip_map_page.dart';
 import 'package:syncinary/services/place_service.dart';
@@ -190,6 +191,49 @@ void main() {
           .points,
       hasLength(2),
     );
+  });
+
+  testWidgets('[254-5] placed AI items show on the map; suggested ones after approval', (
+    tester,
+  ) async {
+    PendingScheduleItem ai(String title, TripLocation? at) =>
+        PendingScheduleItem(
+          date: DateTime(2026, 10, 25),
+          dayKey: '2026-10-25',
+          title: title,
+          details: '',
+        ).withLocation(at);
+    await service.addItems(
+      'trip',
+      [ai('AI hotel', hotel), ai('AI unplaced', null)],
+      status: ScheduleItemStatus.approved,
+      sourceDestination: 'New York',
+    );
+    await service.addItems(
+      'trip',
+      [ai('AI museum', museum)],
+      status: ScheduleItemStatus.suggested,
+      sourceDestination: 'New York',
+    );
+    Future<String> idOf(String title) async => (await db
+            .collection('groups/trip/scheduleItems')
+            .where('title', isEqualTo: title)
+            .get())
+        .docs
+        .single
+        .id;
+    Future<Finder> marker(String title) async =>
+        find.byKey(ValueKey('marker-${await idOf(title)}'));
+    await tester.pumpWidget(map());
+    await tester.pumpAndSettle();
+    expect(await marker('AI hotel'), findsOneWidget);
+    expect(await marker('AI museum'), findsNothing);
+    expect(find.text('1 of 2 stops on map'), findsOneWidget);
+
+    await service.approveItem('trip', await idOf('AI museum'));
+    await tester.pumpAndSettle();
+    expect(await marker('AI museum'), findsOneWidget);
+    expect(find.text('2 of 3 stops on map'), findsOneWidget);
   });
 
   testWidgets('[202-3] members can view stops but cannot edit locations', (
