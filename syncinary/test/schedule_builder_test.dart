@@ -13,6 +13,7 @@ import 'package:syncinary/models/group.dart';
 import 'package:syncinary/models/schedule.dart';
 import 'package:syncinary/pages/itinerary_builder.dart';
 import 'package:syncinary/pages/schedule_builder_page.dart';
+import 'package:syncinary/services/place_service.dart';
 import 'package:syncinary/services/recommendation_service.dart';
 import 'package:syncinary/services/recommendation_to_schedule.dart';
 import 'package:syncinary/services/schedule_service.dart';
@@ -866,6 +867,7 @@ void main() {
       FirebaseFirestore? savedDb,
       ScheduleService Function(FakeFirebaseFirestore, String uid)? makeService,
       Future<void> Function(ScheduleService admin)? seed,
+      PlaceService? places,
     }) async {
       tester.view.physicalSize = const Size(1000, 1600);
       tester.view.devicePixelRatio = 1;
@@ -876,6 +878,7 @@ void main() {
       await tester.pumpWidget(makeTestableWidget(ScheduleBuilderPage(
         group: _rolesGroup(),
         service: service,
+        placeService: places,
         recommendationService: _advisor(requests ?? [], () async => itinerary(dated: dated),
             firestore: savedDb),
       )));
@@ -1001,6 +1004,43 @@ void main() {
       expect(docs.map((d) => d['title']), ['Beach walk']);
       expect(docs.single['status'], 'approved');
       expect(docs.single['day'], '2026-06-01');
+    });
+
+    testWidgets('[254-1] added items get a place from a "title, destination" lookup',
+        (tester) async {
+      final queries = <String>[];
+      final places = PlaceService(client: MockClient((request) async {
+        final q = request.url.queryParameters['q']!;
+        queries.add(q);
+        if (q.startsWith('Art Deco')) return http.Response('unavailable', 503);
+        return http.Response(
+            jsonEncode({
+              'places': [
+                {'name': 'South Beach', 'address': 'Miami Beach', 'latitude': 25.78, 'longitude': -80.13},
+              ],
+            }),
+            200);
+      }));
+      addTearDown(places.dispose);
+      await pump(tester, places: places);
+      await tapAdd(tester);
+      await tester.tap(find.byKey(const ValueKey('preview-item-1')));
+      await tester.pump();
+      await tester.tap(find.text('Add 1 of 2 items'));
+      await tester.pumpAndSettle();
+
+      expect(queries, ['Beach walk, Miami']); // unchecked items are never looked up
+      var docs = await stored();
+      expect(docs.single['location']['name'], 'South Beach');
+
+      await tapAdd(tester);
+      await tester.tap(find.text('Add 1 item'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Added 1 item to the itinerary'), findsOneWidget);
+      docs = await stored();
+      final tour = docs.firstWhere((d) => d['title'] == 'Art Deco tour');
+      expect(tour.containsKey('location'), isFalse); // failed lookup, still added
     });
 
     testWidgets('a member unchecks an item and only the rest is suggested', (tester) async {

@@ -7,23 +7,38 @@ import '../theme/app_theme.dart';
 /// checked ones, or to suggest them when [suggest]. [skipped] items already in
 /// the itinerary are only counted. Returns the checked items in their original
 /// order, or null on cancel.
+///
+/// With [resolve], confirming first passes the checked items through it (e.g.
+/// place lookups) while the dialog shows progress, and returns its result.
+/// Only checked items are resolved.
 Future<List<PendingScheduleItem>?> showItineraryPreview(
   BuildContext context, {
   required List<PendingScheduleItem> items,
   required int skipped,
   required bool suggest,
   required String Function(DateTime) formatDay,
+  ItemResolver? resolve,
 }) {
   return showDialog<List<PendingScheduleItem>>(
     context: context,
+    barrierDismissible: resolve == null,
     builder: (_) => _ItineraryPreviewDialog(
       items: items,
       skipped: skipped,
       suggest: suggest,
       formatDay: formatDay,
+      resolve: resolve,
     ),
   );
 }
+
+/// Transforms the checked items before they are returned, reporting how many
+/// are done through `onProgress`.
+typedef ItemResolver =
+    Future<List<PendingScheduleItem>> Function(
+      List<PendingScheduleItem> items,
+      void Function(int done) onProgress,
+    );
 
 class _ItineraryPreviewDialog extends StatefulWidget {
   const _ItineraryPreviewDialog({
@@ -31,12 +46,14 @@ class _ItineraryPreviewDialog extends StatefulWidget {
     required this.skipped,
     required this.suggest,
     required this.formatDay,
+    this.resolve,
   });
 
   final List<PendingScheduleItem> items;
   final int skipped;
   final bool suggest;
   final String Function(DateTime) formatDay;
+  final ItemResolver? resolve;
 
   @override
   State<_ItineraryPreviewDialog> createState() =>
@@ -48,6 +65,33 @@ class _ItineraryPreviewDialogState extends State<_ItineraryPreviewDialog> {
   late final Set<int> _selected = {
     for (var i = 0; i < widget.items.length; i++) i,
   };
+
+  // Set while [ItemResolver] runs: how many of how many are done.
+  (int, int)? _progress;
+  bool _cancelled = false;
+
+  Future<void> _confirm() async {
+    final checked = [
+      for (final i in _selected.toList()..sort()) widget.items[i],
+    ];
+    final resolve = widget.resolve;
+    if (resolve == null) {
+      Navigator.pop(context, checked);
+      return;
+    }
+    setState(() => _progress = (0, checked.length));
+    final resolved = await resolve(checked, (done) {
+      if (mounted && !_cancelled) {
+        setState(() => _progress = (done, checked.length));
+      }
+    });
+    if (mounted && !_cancelled) Navigator.pop(context, resolved);
+  }
+
+  void _cancel() {
+    _cancelled = true;
+    Navigator.pop(context);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +106,8 @@ class _ItineraryPreviewDialogState extends State<_ItineraryPreviewDialog> {
     final count = allSelected
         ? '$n ${n == 1 ? 'item' : 'items'}'
         : '$n of $total items';
+    final progress = _progress;
+    final busy = progress != null;
 
     return AlertDialog(
       title: Text('$verb $count?'),
@@ -76,13 +122,17 @@ class _ItineraryPreviewDialogState extends State<_ItineraryPreviewDialog> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton(
-                    onPressed: () => setState(() {
-                      if (allSelected) {
-                        _selected.clear();
-                      } else {
-                        _selected.addAll([for (var i = 0; i < total; i++) i]);
-                      }
-                    }),
+                    onPressed: busy
+                        ? null
+                        : () => setState(() {
+                            if (allSelected) {
+                              _selected.clear();
+                            } else {
+                              _selected.addAll([
+                                for (var i = 0; i < total; i++) i,
+                              ]);
+                            }
+                          }),
                     child: Text(allSelected ? 'Clear all' : 'Select all'),
                   ),
                 ),
@@ -101,9 +151,11 @@ class _ItineraryPreviewDialogState extends State<_ItineraryPreviewDialog> {
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
                     value: _selected.contains(i),
-                    onChanged: (on) => setState(() {
-                      on == true ? _selected.add(i) : _selected.remove(i);
-                    }),
+                    onChanged: busy
+                        ? null
+                        : (on) => setState(() {
+                            on == true ? _selected.add(i) : _selected.remove(i);
+                          }),
                     title: Text(
                       widget.items[i].title,
                       style: AppTextStyles.of(context).caption,
@@ -118,21 +170,25 @@ class _ItineraryPreviewDialogState extends State<_ItineraryPreviewDialog> {
                     context,
                   ).caption.copyWith(color: AppColors.of(context).textMuted),
                 ),
+              if (progress != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Finding places… ${progress.$1} of ${progress.$2}',
+                  style: AppTextStyles.of(context).caption,
+                ),
+                const SizedBox(height: 6),
+                LinearProgressIndicator(
+                  value: progress.$2 == 0 ? null : progress.$1 / progress.$2,
+                ),
+              ],
             ],
           ),
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
+        TextButton(onPressed: _cancel, child: const Text('Cancel')),
         FilledButton(
-          onPressed: n == 0
-              ? null
-              : () => Navigator.pop(context, [
-                  for (final i in _selected.toList()..sort()) widget.items[i],
-                ]),
+          onPressed: n == 0 || busy ? null : _confirm,
           child: Text('$verb $count'),
         ),
       ],
