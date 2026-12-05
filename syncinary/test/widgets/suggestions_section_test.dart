@@ -25,6 +25,7 @@ RecommendationService _service() => RecommendationService(
     (_) async => http.Response(
       jsonEncode({
         'ok': true,
+        'id': 'r1',
         'data': {
           'summary': 'Two ideas.',
           'destinations': [

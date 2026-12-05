@@ -4,6 +4,8 @@
 /// stack, not on `main` — keep these in sync if it changes before merge.
 library;
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class Cost {
   const Cost({required this.amount, required this.currency});
 
@@ -159,4 +161,37 @@ class Recommendation {
   /// Itinerary days assigned to [destinationId].
   int dayCountFor(String destinationId) =>
       itinerary.where((day) => day.destinationId == destinationId).length;
+}
+
+/// A [Recommendation] the proxy has stored under
+/// `groups/{groupId}/previousRecommendations/{id}`.
+class SavedRecommendation {
+  const SavedRecommendation({
+    required this.id,
+    required this.data,
+    required this.createdAt,
+  });
+
+  final String id;
+  final Recommendation data;
+  final DateTime createdAt;
+
+  /// A stored document. `createdAt` is null on a local write the server hasn't
+  /// stamped yet, so fall back to now.
+  factory SavedRecommendation.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final fields = doc.data()!;
+    return SavedRecommendation(
+      id: doc.id,
+      data: Recommendation.fromJson(fields['data'] as Map<String, dynamic>),
+      createdAt: (fields['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+    );
+  }
+
+  /// The body of a successful `POST /recommendations`; `createdAt` is ISO.
+  factory SavedRecommendation.fromResponse(Map<String, dynamic> json) =>
+      SavedRecommendation(
+        id: json['id'] as String,
+        data: Recommendation.fromJson(json['data'] as Map<String, dynamic>),
+        createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
+      );
 }
