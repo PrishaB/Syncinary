@@ -1,5 +1,6 @@
 import '../models/recommendation.dart';
 import '../models/schedule.dart';
+import '../models/trip_location.dart';
 
 /// A schedule item ready for `ScheduleService.addItem`. The caller picks the
 /// status.
@@ -9,6 +10,7 @@ class PendingScheduleItem {
     required this.dayKey,
     required this.title,
     required this.details,
+    this.location,
   });
 
   /// Midnight local.
@@ -16,6 +18,17 @@ class PendingScheduleItem {
   final String dayKey;
   final String title;
   final String details;
+
+  /// Where the item happens, when a place lookup found one.
+  final TripLocation? location;
+
+  PendingScheduleItem withLocation(TripLocation? location) => PendingScheduleItem(
+        date: date,
+        dayKey: dayKey,
+        title: title,
+        details: details,
+        location: location,
+      );
 
   ScheduleItemType get type => ScheduleItemType.activity;
 }
