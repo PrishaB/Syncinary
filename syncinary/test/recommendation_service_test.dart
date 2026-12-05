@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -16,6 +18,7 @@ SearchContext _context({String groupId = 'g1', List<dynamic> travelResults = con
 
 Map<String, dynamic> _successBody() => {
       'ok': true,
+      'id': 'r1',
       'data': {
         'summary': 'A quick west-coast trip.',
         'destinations': [
@@ -196,6 +199,7 @@ void main() {
       final client = MockClient((request) async => http.Response(
             jsonEncode({
               'ok': true,
+              'id': 'r1',
               'data': {'summary': 'oops'}, // missing destinations/activities/itinerary/...
             }),
             200,
@@ -223,6 +227,89 @@ void main() {
 
       expect(result, isA<RecommendationFailure>());
       expect((result as RecommendationFailure).error, RecommendationError.unreachable);
+    });
+  });
+
+  group('RecommendationService saved recommendations', () {
+    RecommendationService serviceFor(FakeFirebaseFirestore db, {http.Client? client}) =>
+        RecommendationService(
+          client: client ?? MockClient((_) async => fail('no proxy call expected')),
+          idTokenProvider: () async => null,
+          firestore: db,
+        );
+
+    Future<void> save(FakeFirebaseFirestore db, String group, String summary, DateTime at) {
+      final data = Map<String, dynamic>.of(_successBody()['data'] as Map<String, dynamic>)
+        ..['summary'] = summary;
+      return db
+          .collection('groups')
+          .doc(group)
+          .collection('previousRecommendations')
+          .add({'data': data, 'createdAt': Timestamp.fromDate(at), 'groupId': group});
+    }
+
+    test('[104-6] success body carries id and createdAt', () async {
+      final body = _successBody()..['createdAt'] = '2026-10-01T12:00:00.000Z';
+      final client = MockClient((_) async => http.Response(jsonEncode(body), 200));
+      final service = RecommendationService(client: client, idTokenProvider: () async => null);
+
+      final saved = ((await service.fetchRecommendations(_context())) as RecommendationSuccess).saved;
+
+      expect(saved.id, 'r1');
+      expect(saved.createdAt, DateTime.utc(2026, 10, 1, 12));
+    });
+
+    test('[104-6] a success body without an id is malformed', () async {
+      final body = _successBody()..remove('id');
+      final client = MockClient((_) async => http.Response(jsonEncode(body), 200));
+      final service = RecommendationService(client: client, idTokenProvider: () async => null);
+
+      final result = await service.fetchRecommendations(_context());
+
+      expect((result as RecommendationFailure).error, RecommendationError.malformedResponse);
+    });
+
+    test('[104-6] persist_failed maps through', () async {
+      final client = MockClient((_) async => http.Response(
+            jsonEncode({'ok': false, 'error': 'persist_failed', 'message': 'not saved'}),
+            503,
+          ));
+      final service = RecommendationService(client: client, idTokenProvider: () async => null);
+
+      final result = await service.fetchRecommendations(_context());
+
+      expect((result as RecommendationFailure).error, RecommendationError.persistFailed);
+    });
+
+    test('[104-6] loadLatestSaved returns the newest record of that group only', () async {
+      final db = FakeFirebaseFirestore();
+      await save(db, 'g1', 'older', DateTime(2026, 1, 1));
+      await save(db, 'g1', 'newest', DateTime(2026, 3, 1));
+      await save(db, 'g2', 'other group', DateTime(2026, 5, 1));
+
+      final result = await serviceFor(db).loadLatestSaved('g1');
+
+      expect((result as RecommendationSuccess).data.summary, 'newest');
+      expect(result.saved.createdAt, DateTime(2026, 3, 1));
+    });
+
+    test('[104-6] loadLatestSaved reports none when nothing is saved', () async {
+      final result = await serviceFor(FakeFirebaseFirestore()).loadLatestSaved('g1');
+
+      expect(result, isA<NoSavedRecommendation>());
+    });
+
+    test('[104-6] loadLatestSaved fails on an unreadable record', () async {
+      final db = FakeFirebaseFirestore();
+      await db
+          .collection('groups')
+          .doc('g1')
+          .collection('previousRecommendations')
+          .add({'data': {'summary': 'oops'}, 'createdAt': Timestamp.now()});
+
+      final result = await serviceFor(db).loadLatestSaved('g1');
+
+      expect((result as RecommendationFailure).error, RecommendationError.malformedResponse);
     });
   });
 

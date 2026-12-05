@@ -81,6 +81,11 @@ service cloud.firestore {
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['day', 'title', 'details']) ||
           (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])));
       }
+      // Only the proxy writes these, through the admin SDK, which bypasses rules.
+      match /previousRecommendations/{recId} {
+        allow read: if isMember();
+        allow write: if false;
+      }
     }
 
     match /inviteCodes/{code} {

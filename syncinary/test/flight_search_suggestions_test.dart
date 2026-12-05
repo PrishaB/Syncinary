@@ -29,6 +29,7 @@ const _context =
 
 Map<String, dynamic> _successBody() => {
       'ok': true,
+      'id': 'r1',
       'data': {
         'summary': 'A quick west-coast trip.',
         'destinations': [
@@ -50,6 +51,7 @@ Map<String, dynamic> _successBody() => {
 
 Map<String, dynamic> _emptyDestinationsBody() => {
       'ok': true,
+      'id': 'r1',
       'data': {
         'summary': 'Not enough to go on yet.',
         'destinations': [],

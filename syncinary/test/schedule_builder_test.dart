@@ -104,6 +104,7 @@ http.Response _emptyPayload() => http.Response(
 http.Response _suggestions() => http.Response(
     jsonEncode({
       'ok': true,
+      'id': 'r1',
       'data': {
         'summary': 'A beach getaway.',
         'destinations': [

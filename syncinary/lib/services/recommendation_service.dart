@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
@@ -9,7 +10,7 @@ import '../models/recommendation.dart';
 /// values from `proxy/llmDataFilter.js` (`allowed:false`), the codes from
 /// `proxy/recommendationPrompt.js` (`PROMPT_ERRORS`/`RESPONSE_ERRORS`) and
 /// `proxy/geminiClient.js` (`GEMINI_ERRORS`), the route's own
-/// `unauthenticated`, plus two client-only codes for failures the proxy never
+/// `unauthenticated` and `persist_failed`, plus three client-only codes for failures the proxy never
 /// gets a chance to report.
 abstract final class RecommendationError {
   // recommendationRoute.js: missing/invalid Firebase ID token
@@ -30,9 +31,13 @@ abstract final class RecommendationError {
   static const upstreamError = 'upstream_error';
   static const networkError = 'network_error';
   static const invalidResponse = 'invalid_response';
+  // recommendationRoute.js: the result couldn't be stored, so none is returned
+  static const persistFailed = 'persist_failed';
   // Client-only: the request never came back as the proxy's `{ok}` shape.
   static const unreachable = 'unreachable';
   static const malformedResponse = 'malformed_response';
+  // Client-only: reading the saved recommendation from Firestore failed.
+  static const savedReadFailed = 'saved_read_failed';
 }
 
 sealed class RecommendationResult {
@@ -40,8 +45,14 @@ sealed class RecommendationResult {
 }
 
 class RecommendationSuccess extends RecommendationResult {
-  const RecommendationSuccess(this.data);
-  final Recommendation data;
+  const RecommendationSuccess(this.saved);
+  final SavedRecommendation saved;
+  Recommendation get data => saved.data;
+}
+
+/// [RecommendationService.loadLatestSaved] found nothing for the group.
+class NoSavedRecommendation extends RecommendationResult {
+  const NoSavedRecommendation();
 }
 
 class RecommendationFailure extends RecommendationResult {
@@ -100,7 +111,9 @@ class SearchContext {
 /// the request, since a blank one would count as a real search server-side.
 ///
 /// `client`, `baseUrl` and `idTokenProvider` are all injectable so tests can
-/// supply a `MockClient` and a fake token without touching Firebase.
+/// supply a `MockClient` and a fake token without touching Firebase. The
+/// proxy stores each recommendation before replying; [loadLatestSaved] reads
+/// the newest one back from Firestore, which is only resolved when called.
 class RecommendationService {
   RecommendationService({
     http.Client? client,
@@ -110,13 +123,41 @@ class RecommendationService {
     ),
     Future<String?> Function()? idTokenProvider,
     this.timeout = const Duration(seconds: 30),
-  })  : _client = client ?? http.Client(),
+    FirebaseFirestore? firestore,
+  })  : _firestore = firestore,
+        _client = client ?? http.Client(),
         _idTokenProvider = idTokenProvider ?? _defaultIdTokenProvider;
 
   final http.Client _client;
   final String baseUrl;
   final Duration timeout;
   final Future<String?> Function() _idTokenProvider;
+  final FirebaseFirestore? _firestore;
+
+  /// The group's newest saved recommendation, if any. Never calls the proxy.
+  Future<RecommendationResult> loadLatestSaved(String groupId) async {
+    try {
+      final snapshot = await (_firestore ?? FirebaseFirestore.instance)
+          .collection('groups')
+          .doc(groupId)
+          .collection('previousRecommendations')
+          .orderBy('createdAt', descending: true)
+          .limit(1)
+          .get();
+      if (snapshot.docs.isEmpty) return const NoSavedRecommendation();
+      return RecommendationSuccess(SavedRecommendation.fromDoc(snapshot.docs.first));
+    } on Exception catch (_) {
+      return const RecommendationFailure(
+        RecommendationError.savedReadFailed,
+        'Could not read the saved recommendation.',
+      );
+    } on TypeError {
+      return const RecommendationFailure(
+        RecommendationError.malformedResponse,
+        'The saved recommendation was in an unexpected shape.',
+      );
+    }
+  }
 
   static Future<String?> _defaultIdTokenProvider() =>
       FirebaseAuth.instance.currentUser?.getIdToken() ?? Future.value(null);
@@ -193,8 +234,7 @@ class RecommendationService {
     }
 
     try {
-      final data = json['data'] as Map<String, dynamic>;
-      return RecommendationSuccess(Recommendation.fromJson(data));
+      return RecommendationSuccess(SavedRecommendation.fromResponse(json));
     } on TypeError {
       return const RecommendationFailure(
         RecommendationError.malformedResponse,
