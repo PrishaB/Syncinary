@@ -73,7 +73,7 @@ jobs:
       - name: Test web Google sign-in
         run: flutter test --platform chrome test/google_sign_in_test.dart
 
-      - name: Set up Node.js for browser reload test
+      - name: Set up Node.js for browser tests
         uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -83,6 +83,20 @@ jobs:
 
       - name: Test onboarding across browser reloads (302-1)
         run: node --test test/browser/onboarding_refresh.test.mjs
+
+      - name: Build page-transition benchmark (release)
+        run: flutter build web --release --no-web-resources-cdn --target=test/browser/page_load_app.dart --output=build/page-load
+
+      - name: Check two-second page-transition budget (N-101-1)
+        run: node --test test/browser/page_load.test.mjs
+
+      - name: Upload page-transition timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: page-load-timings
+          path: syncinary/build/page-load-report/
+          if-no-files-found: warn
 
       - name: Upload coverage
         uses: actions/upload-artifact@v7
@@ -227,6 +241,50 @@ jobs:
           name: grype-results
           path: grype.json
           if-no-files-found: ignore
+  
+  flight-integration:
+    name: Flight Proxy Integration Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+
+      - name: Install proxy dependencies
+        working-directory: proxy
+        run: npm ci
+
+      - name: Start stubbed proxy
+        working-directory: proxy
+        run: |
+          node integration_server.js > /tmp/flight-proxy.log 2>&1 &
+          for i in {1..30}; do
+            if curl -s -o /dev/null http://127.0.0.1:3000/flights; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/flight-proxy.log
+          exit 1
+
+      - name: Install Flutter dependencies
+        working-directory: syncinary
+        run: flutter pub get
+
+      - name: Run flight integration tests
+        working-directory: syncinary
+        run: dart test integration_test/flight_proxy_test.dart -r expanded
 
   security:
     name: Security - gitleaks
