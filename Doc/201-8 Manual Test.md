@@ -62,3 +62,7 @@ None observed during the verified steps.
 - Screenshots of the search results and relevant network request details are attached below.
 
 ### Screenshots
+
+![Deployed Application](shubhi_manual_test_images/webpage.jpg)
+
+![Flight Search Results](shubhi_manual_test_images/flights.jpg)
