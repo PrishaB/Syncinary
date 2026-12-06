@@ -80,9 +80,8 @@ base) and manual `workflow_dispatch`. Jobs:
   `proxy/package-lock.json` (dev dependencies included) against OSV.dev and
   fails on any known vulnerability. Fix by upgrading the package. Only if no
   fixed version is usable and the advisory isn't exploitable here, add it to
-  `osv-scanner.toml` with a reason and an `ignoreUntil` date (currently:
-  GHSA-g3hv-75wg-m249, dev-only `minimatch` via ESLint, until 2027-02-01;
-  GHSA-ghv9-86vm-4v8m, dev-only `cross-spawn` via ESLint, until 2026-12-15).
+  `osv-scanner.toml` with a reason and an `ignoreUntil` date. There are
+  currently no active vulnerability ignores.
 - **`codeql`** (`Security - CodeQL`) — CodeQL default security queries for the
   proxy's JavaScript and for the workflow files (`actions`); Dart isn't
   supported. Fails on any finding; results also appear in the Security tab.
