@@ -33,12 +33,12 @@ Every sample must be at most 2,000 ms; averages cannot hide a slow transition.
 
 Chrome's `performance.now()` measures from a synthetic navigation request
 through `MaterialPageRoute` until the destination's expected content is in
-the visible accessibility tree, the route animation has finished, and no
-visible indeterminate progress indicator is exposed in the accessibility tree.
-Global Flutter scheduler idleness is not required, since unrelated ongoing
-animations must not block a page-transition measurement. Two successive
-animation frames then allow a paint. Both timestamps run in the browser,
-excluding Node/CDP polling overhead.
+the visible accessibility tree and the route transition has completed. Visible
+indeterminate progress indicators exposed in the accessibility tree must also
+be gone. Global Flutter scheduler idleness is not required, so unrelated child
+animations do not block navigation readiness. Two successive animation frames
+then allow a paint. Both timestamps run in the browser, excluding Node/CDP
+polling overhead.
 Semantics are enabled for observation; their overhead is included. A negative
 control delays group data by 2.3 seconds and must fail the same budget check,
 proving that a visible heading alone cannot end the measurement.
