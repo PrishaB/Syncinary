@@ -193,7 +193,7 @@ void main() {
     );
   });
 
-  testWidgets('[254-5] placed AI items show on the map; suggested ones after approval', (
+  testWidgets('[104-7] placed AI items show on the map; suggested ones after approval', (
     tester,
   ) async {
     PendingScheduleItem ai(String title, TripLocation? at) =>

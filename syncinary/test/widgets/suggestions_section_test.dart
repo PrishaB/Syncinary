@@ -334,7 +334,7 @@ void main() {
     );
 
     testWidgets(
-      'a failed saved read shows the error card and never calls the proxy',
+      '[104-2] a failed saved read shows the error card and never calls the proxy',
       (tester) async {
         final calls = <http.Request>[];
         final service = RecommendationService(
@@ -353,7 +353,7 @@ void main() {
       },
     );
 
-    testWidgets('empty_payload with nothing saved shows the empty card', (
+    testWidgets('[104-2] empty_payload with nothing saved shows the empty card', (
       tester,
     ) async {
       final service = _service(
