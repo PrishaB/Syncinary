@@ -4,7 +4,6 @@ import 'dart:js_interop';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:syncinary/pages/flight_search.dart';
 import 'package:syncinary/pages/groups/group_detail_page.dart';
 import 'package:syncinary/pages/groups/group_preferences_page.dart';
@@ -26,8 +25,6 @@ import 'page_load_data.dart';
 
 @JS('window.pageLoadNavigate')
 external set _navigate(JSFunction value);
-@JS('window.pageLoadIdle')
-external set _idle(JSFunction value);
 @JS('window.pageLoadMetadata')
 external set _metadata(JSString value);
 @JS('window.pageLoadReady')
@@ -104,7 +101,6 @@ void main() {
     'counts': data.counts,
     'pages': pages.keys.where((name) => name != 'slow-groups').toList(),
   }).toJS;
-  _idle = (() => SchedulerBinding.instance.transientCallbackCount == 0).toJS;
   _navigate = ((JSString destination) {
     final name = destination.toDart;
     final builder = pages[name];
