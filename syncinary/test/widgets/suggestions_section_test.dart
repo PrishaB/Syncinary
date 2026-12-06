@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -20,57 +22,94 @@ Map<String, dynamic> _destination(String id, String name) => {
 };
 
 /// Miami (d1) has a one-day itinerary; Denver (d2) has none.
-RecommendationService _service() => RecommendationService(
-  client: MockClient(
-    (_) async => http.Response(
+Map<String, dynamic> _data(String summary) => {
+  'summary': summary,
+  'destinations': [_destination('d1', 'Miami'), _destination('d2', 'Denver')],
+  'activities': [],
+  'itinerary': [
+    {
+      'day': 1,
+      'date': null,
+      'destinationId': 'd1',
+      'items': [
+        {
+          'timeOfDay': 'morning',
+          'activityId': null,
+          'title': 'Beach',
+          'notes': null,
+        },
+      ],
+    },
+  ],
+  'assumptions': [],
+  'warnings': [],
+};
+
+CollectionReference<Map<String, dynamic>> _saved(
+  FakeFirebaseFirestore db, [
+  String group = 'g1',
+]) => db.collection('groups').doc(group).collection('previousRecommendations');
+
+Future<DocumentReference<Map<String, dynamic>>> _save(
+  FakeFirebaseFirestore db,
+  String summary, {
+  String group = 'g1',
+  DateTime? at,
+}) => _saved(db, group).add({
+  'data': _data(summary),
+  'createdAt': Timestamp.fromDate(at ?? DateTime.now()),
+  'groupId': group,
+});
+
+/// Counts proxy calls in [calls] and, like the real proxy, stores the result
+/// in [db] before replying. [reply] overrides the answer.
+RecommendationService _service(
+  FakeFirebaseFirestore db,
+  List<http.Request> calls, {
+  http.Response Function()? reply,
+}) => RecommendationService(
+  client: MockClient((request) async {
+    calls.add(request);
+    if (reply != null) return reply();
+    final summary = 'Fresh ${calls.length}';
+    final doc = await _save(db, summary);
+    return http.Response(
       jsonEncode({
         'ok': true,
-        'id': 'r1',
-        'data': {
-          'summary': 'Two ideas.',
-          'destinations': [
-            _destination('d1', 'Miami'),
-            _destination('d2', 'Denver'),
-          ],
-          'activities': [],
-          'itinerary': [
-            {
-              'day': 1,
-              'date': null,
-              'destinationId': 'd1',
-              'items': [
-                {
-                  'timeOfDay': 'morning',
-                  'activityId': null,
-                  'title': 'Beach',
-                  'notes': null,
-                },
-              ],
-            },
-          ],
-          'assumptions': [],
-          'warnings': [],
-        },
+        'id': doc.id,
+        'data': _data(summary),
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
       }),
       200,
+    );
+  }),
+  idTokenProvider: () async => null,
+  firestore: db,
+);
+
+Widget _host(
+  RecommendationService service,
+  SearchContext? context, {
+  ItineraryAction? action,
+}) => MaterialApp(
+  theme: buildAppTheme(),
+  home: Scaffold(
+    body: SingleChildScrollView(
+      child: SuggestionsSection(
+        service: service,
+        searchContext: context,
+        itineraryAction: action,
+      ),
     ),
   ),
-  idTokenProvider: () async => null,
 );
 
 Future<void> _pump(WidgetTester tester, {ItineraryAction? action}) async {
   await tester.pumpWidget(
-    MaterialApp(
-      theme: buildAppTheme(),
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: SuggestionsSection(
-            service: _service(),
-            searchContext: const SearchContext(groupId: 'g1'),
-            itineraryAction: action,
-          ),
-        ),
-      ),
+    _host(
+      _service(FakeFirebaseFirestore(), []),
+      const SearchContext(groupId: 'g1'),
+      action: action,
     ),
   );
   await tester.pumpAndSettle();
@@ -158,4 +197,191 @@ void main() {
       expect(tester.widget<OutlinedButton>(_miami).onPressed, isNull);
     },
   );
+
+  group('[104-6] saved recommendations', () {
+    final refresh = find.byKey(const Key('suggestions-refresh'));
+    const g1 = SearchContext(groupId: 'g1');
+
+    testWidgets('a saved recommendation shows without calling the proxy', (
+      tester,
+    ) async {
+      final db = FakeFirebaseFirestore();
+      final calls = <http.Request>[];
+      await _save(
+        db,
+        'Saved plan',
+        at: DateTime.now().subtract(const Duration(minutes: 5)),
+      );
+      await tester.pumpWidget(_host(_service(db, calls), g1));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Saved plan'), findsOneWidget);
+      expect(find.text('Generated 5 min ago'), findsOneWidget);
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('with nothing saved it fetches once and keeps the saved doc', (
+      tester,
+    ) async {
+      final db = FakeFirebaseFirestore();
+      final calls = <http.Request>[];
+      await _save(db, 'Other group', group: 'g2');
+      await tester.pumpWidget(_host(_service(db, calls), g1));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Fresh 1'), findsOneWidget);
+      expect(calls, hasLength(1));
+      expect((await _saved(db).get()).docs, hasLength(1));
+    });
+
+    testWidgets(
+      'a context change only shows the stale hint; a group change reloads',
+      (tester) async {
+        final db = FakeFirebaseFirestore();
+        final calls = <http.Request>[];
+        final service = _service(db, calls);
+        await _save(db, 'Plan one');
+        await _save(db, 'Plan two', group: 'g2');
+        await tester.pumpWidget(_host(service, g1));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('suggestions-stale')), findsNothing);
+
+        await tester.pumpWidget(
+          _host(
+            service,
+            const SearchContext(
+              groupId: 'g1',
+              travelResults: [
+                {'name': 'x'},
+              ],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('suggestions-stale')), findsOneWidget);
+        expect(find.text('Plan one'), findsOneWidget);
+        expect(calls, isEmpty);
+
+        await tester.pumpWidget(
+          _host(service, const SearchContext(groupId: 'g2')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Plan two'), findsOneWidget);
+        expect(find.byKey(const Key('suggestions-stale')), findsNothing);
+        expect(calls, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'Refresh makes one call and the old plan stays visible meanwhile',
+      (tester) async {
+        final db = FakeFirebaseFirestore();
+        final calls = <http.Request>[];
+        final pending = Completer<void>();
+        await _save(db, 'Old plan', at: DateTime(2026, 1, 1));
+        final service = RecommendationService(
+          client: MockClient((request) async {
+            calls.add(request);
+            await pending.future;
+            return http.Response(
+              jsonEncode({'ok': true, 'id': 'n1', 'data': _data('New plan')}),
+              200,
+            );
+          }),
+          idTokenProvider: () async => null,
+          firestore: db,
+        );
+        await tester.pumpWidget(_host(service, g1));
+        await tester.pumpAndSettle();
+
+        await tester.tap(refresh);
+        await tester.pump();
+        expect(find.text('Old plan'), findsOneWidget);
+        expect(find.byKey(const Key('suggestions-refreshing')), findsOneWidget);
+        expect(refresh, findsNothing);
+
+        pending.complete();
+        await tester.pumpAndSettle();
+        expect(calls, hasLength(1));
+        expect(find.text('New plan'), findsOneWidget);
+        expect(find.text('Old plan'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'a failed Refresh keeps the old plan and shows an inline error',
+      (tester) async {
+        final db = FakeFirebaseFirestore();
+        await _save(db, 'Old plan');
+        final service = _service(
+          db,
+          [],
+          reply: () => http.Response('boom', 502),
+        );
+        await tester.pumpWidget(_host(service, g1));
+        await tester.pumpAndSettle();
+
+        await tester.tap(refresh);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Old plan'), findsOneWidget);
+        expect(
+          find.byKey(const Key('suggestions-refresh-error')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('suggestions-error')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'a failed saved read shows the error card and never calls the proxy',
+      (tester) async {
+        final calls = <http.Request>[];
+        final service = RecommendationService(
+          client: MockClient((request) async {
+            calls.add(request);
+            return http.Response('{}', 200);
+          }),
+          idTokenProvider: () async => null,
+          firestore: _DeniedFirestore(),
+        );
+        await tester.pumpWidget(_host(service, g1));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('suggestions-error')), findsOneWidget);
+        expect(calls, isEmpty);
+      },
+    );
+
+    testWidgets('empty_payload with nothing saved shows the empty card', (
+      tester,
+    ) async {
+      final service = _service(
+        FakeFirebaseFirestore(),
+        [],
+        reply: () => http.Response(
+          jsonEncode({
+            'ok': false,
+            'error': 'empty_payload',
+            'message': 'nothing',
+          }),
+          422,
+        ),
+      );
+      await tester.pumpWidget(_host(service, g1));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('suggestions-empty')), findsOneWidget);
+    });
+  });
+}
+
+/// A Firestore whose reads are denied, like undeployed security rules.
+class _DeniedFirestore extends FakeFirebaseFirestore {
+  @override
+  CollectionReference<Map<String, dynamic>> collection(String path) =>
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        code: 'permission-denied',
+      );
 }
