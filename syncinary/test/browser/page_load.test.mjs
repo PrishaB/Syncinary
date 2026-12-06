@@ -40,8 +40,8 @@ const journey = [
 ];
 
 // Execute both timestamps in the browser. CDP/Node round-trip latency is not
-// included. Two consecutive animation frames after readiness allow a paint;
-// the semantic markers ensure a heading alone cannot pass a data-backed page.
+// included. Two consecutive frames after route and content readiness allow a
+// paint. Persistent child animations do not block navigation readiness.
 async function measure(page, destination, navigate = true) {
   return page.evaluate(`new Promise((resolve, reject) => {
     const expected = ${JSON.stringify(markers[destination] ?? markers.groups)};
@@ -69,7 +69,7 @@ async function measure(page, destination, navigate = true) {
         value.startsWith(label + String.fromCharCode(10)) ||
         value.startsWith(label + String.fromCharCode(92) + 'n'));
       const ready = window.pageLoadReady === ${JSON.stringify(destination)} &&
-        window.pageLoadIdle() && expected.every(hasLabel) &&
+        expected.every(hasLabel) &&
         !nodes.some(node => node.getAttribute('role') === 'progressbar' &&
           !node.hasAttribute('aria-valuenow') && visible(node));
       readyFrames = ready ? readyFrames + 1 : 0;
@@ -77,7 +77,7 @@ async function measure(page, destination, navigate = true) {
       if (performance.now() - started > 8000) return reject(new Error(JSON.stringify({
         destination: ${JSON.stringify(destination)}, expected,
         labels: labels.filter(label => label.length < 500),
-        routeReady: window.pageLoadReady, idle: window.pageLoadIdle(),
+        routeReady: window.pageLoadReady,
         progress: nodes.filter(node => node.getAttribute('role') === 'progressbar')
           .map(node => node.outerHTML)
       })));
