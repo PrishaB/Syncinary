@@ -33,8 +33,9 @@ Every sample must be at most 2,000 ms; averages cannot hide a slow transition.
 
 Chrome's `performance.now()` measures from a synthetic navigation request
 through `MaterialPageRoute` until the destination's expected content is in
-the visible accessibility tree, loading indicators are gone, and route/page
-animations have finished. Two successive animation frames then allow a paint.
+the visible accessibility tree and the route transition has completed. Two
+successive animation frames then allow a paint. Persistent child animations,
+such as an asynchronous advisor spinner, do not block navigation readiness.
 Both timestamps run in the browser, excluding Node/CDP polling overhead.
 Semantics are enabled for observation; their overhead is included. A negative
 control delays group data by 2.3 seconds and must fail the same budget check,
