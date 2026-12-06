@@ -251,7 +251,7 @@ test('a missing or rejected token returns 401 without touching Firestore or Gemi
   assert.equal(geminiRequests.length, 0);
 });
 
-test('a malformed body returns 400 invalid_input', async () => {
+test('[104-2] a malformed body returns 400 invalid_input', async () => {
   setup();
   const bodies = [
     {},
@@ -311,7 +311,7 @@ test('[104-3] a non-member never reaches Gemini even when the loader returns the
   assert.equal(geminiClient.calls, 0);
 });
 
-test('no preferences, search or results returns 422 empty_payload', async () => {
+test('[104-2] no preferences, search or results returns 422 empty_payload', async () => {
   setup({ loadRawData: async () => ({ groups: { g1: { memberIds: [UID] } }, users: {} }) });
   const res = await post({ groupId: 'g1' });
   assert.equal(res.status, 422);
@@ -324,7 +324,7 @@ test('a search with no results is still enough to recommend from', async () => {
   assert.equal(res.status, 200);
 });
 
-test('Gemini failures map to their status and never echo upstream text', async () => {
+test('[104-2] Gemini failures map to their status and never echo upstream text', async () => {
   const cases = [
     [{ ok: false, status: 429, headers: { get: () => '7' } }, 429, 'rate_limited'],
     [{ ok: false, status: 500, text: async () => 'boom upstream', headers: { get: () => null } }, 502, 'upstream_error'],
@@ -359,7 +359,7 @@ test('Gemini failures map to their status and never echo upstream text', async (
   assert.ok(!JSON.stringify(net.body).includes(GEMINI_KEY));
 });
 
-test('a missing Gemini key returns 503 missing_api_key', async () => {
+test('[104-2] a missing Gemini key returns 503 missing_api_key', async () => {
   const saved = process.env.GEMINI_API_KEY;
   delete process.env.GEMINI_API_KEY;
   try {
@@ -384,7 +384,7 @@ test('[104-4] Gemini replies that are not valid JSON or the wrong shape return 5
   assert.equal(wrong.body.error, 'schema_mismatch');
 });
 
-test('a loader failure returns 503 upstream_error with a fixed message', async () => {
+test('[104-2] a loader failure returns 503 upstream_error with a fixed message', async () => {
   setup({
     loadRawData: async () => {
       throw new Error('firestore secret detail');
@@ -396,7 +396,7 @@ test('a loader failure returns 503 upstream_error with a fixed message', async (
   assert.ok(!res.body.message.includes('secret'));
 });
 
-test('an unexpected throw returns 500 upstream_error', async () => {
+test('[104-2] an unexpected throw returns 500 upstream_error', async () => {
   setup({
     geminiClient: {
       generateRecommendation: async () => {

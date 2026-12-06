@@ -141,7 +141,7 @@ void main() {
       expect(data.destinations.single.estimatedCostPerPerson.amount, 450);
     });
 
-    test('maps an {ok:false} response to a failure with its error code', () async {
+    test('[104-2] maps an {ok:false} response to a failure with its error code', () async {
       final client = MockClient((request) async => http.Response(
             jsonEncode({'ok': false, 'error': 'not_a_member', 'message': 'not a member'}),
             200,
@@ -154,7 +154,7 @@ void main() {
       expect((result as RecommendationFailure).error, RecommendationError.notAMember);
     });
 
-    test('treats empty_payload as its own code, distinct from other failures', () async {
+    test('[104-2] treats empty_payload as its own code, distinct from other failures', () async {
       final client = MockClient((request) async => http.Response(
             jsonEncode({'ok': false, 'error': 'empty_payload', 'message': 'nothing to recommend from'}),
             200,
@@ -166,7 +166,7 @@ void main() {
       expect((result as RecommendationFailure).error, RecommendationError.emptyPayload);
     });
 
-    test('maps a 500 response to a failure without throwing', () async {
+    test('[104-2] maps a 500 response to a failure without throwing', () async {
       final client = MockClient((request) async => http.Response('{"ok":false,"error":"upstream_error","message":"boom"}', 500));
       final service = RecommendationService(client: client, idTokenProvider: () async => null);
 
@@ -175,7 +175,7 @@ void main() {
       expect(result, isA<RecommendationFailure>());
     });
 
-    test('maps a 404 (route not built yet) to a failure without throwing', () async {
+    test('[104-2] maps a 404 (route not built yet) to a failure without throwing', () async {
       final client = MockClient((request) async => http.Response('Not Found', 404));
       final service = RecommendationService(client: client, idTokenProvider: () async => null);
 
@@ -185,7 +185,7 @@ void main() {
       expect((result as RecommendationFailure).error, RecommendationError.malformedResponse);
     });
 
-    test('maps a non-JSON body to a failure without throwing', () async {
+    test('[104-2] maps a non-JSON body to a failure without throwing', () async {
       final client = MockClient((request) async => http.Response('<html>not json</html>', 200));
       final service = RecommendationService(client: client, idTokenProvider: () async => null);
 
@@ -195,7 +195,7 @@ void main() {
       expect((result as RecommendationFailure).error, RecommendationError.malformedResponse);
     });
 
-    test('maps a schema-invalid success body to a failure without throwing', () async {
+    test('[104-2] maps a schema-invalid success body to a failure without throwing', () async {
       final client = MockClient((request) async => http.Response(
             jsonEncode({
               'ok': true,
@@ -212,7 +212,7 @@ void main() {
       expect((result as RecommendationFailure).error, RecommendationError.malformedResponse);
     });
 
-    test('maps a timeout to a failure without throwing', () async {
+    test('[104-2] maps a timeout to a failure without throwing', () async {
       final client = MockClient((request) async {
         await Future<void>.delayed(const Duration(seconds: 2));
         return http.Response(jsonEncode(_successBody()), 200);

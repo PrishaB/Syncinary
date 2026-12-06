@@ -170,7 +170,7 @@ void main() {
     }
 
     testWidgets(
-      '[254-3] only checked items are resolved, with progress, and the result is returned',
+      '[104-7] only checked items are resolved, with progress, and the result is returned',
       (tester) async {
         done = Completer();
         await open(tester, resolve: resolve);
@@ -200,7 +200,7 @@ void main() {
       },
     );
 
-    testWidgets('[254-3] cancelling during lookups returns null', (
+    testWidgets('[104-7] cancelling during lookups returns null', (
       tester,
     ) async {
       done = Completer();

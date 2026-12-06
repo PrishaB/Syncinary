@@ -40,7 +40,7 @@ function fullPayload() {
 
 // --- Input validation ---
 
-test('non-plain-object payloads return invalid_input', () => {
+test('[104-2] non-plain-object payloads return invalid_input', () => {
   for (const bad of [undefined, null, 'a string', ['array'], 42]) {
     const result = buildRecommendationPrompt(bad);
     assert.equal(result.ok, false);
@@ -56,7 +56,7 @@ test('passing the unwrapped {allowed, payload} result returns invalid_input, not
   assert.equal('prompt' in result, false);
 });
 
-test('an all-empty payload returns empty_payload', () => {
+test('[104-2] an all-empty payload returns empty_payload', () => {
   const result = buildRecommendationPrompt(emptyPayload());
   assert.equal(result.ok, false);
   assert.equal(result.error, PROMPT_ERRORS.EMPTY_PAYLOAD);
