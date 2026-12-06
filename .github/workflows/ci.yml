@@ -73,6 +73,17 @@ jobs:
       - name: Test web Google sign-in
         run: flutter test --platform chrome test/google_sign_in_test.dart
 
+      - name: Set up Node.js for browser reload test
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Build onboarding browser test
+        run: flutter build web --debug --no-web-resources-cdn --target=test/browser/onboarding_refresh_app.dart --output=build/onboarding-refresh
+
+      - name: Test onboarding across browser reloads (302-1)
+        run: node --test test/browser/onboarding_refresh.test.mjs
+
       - name: Upload coverage
         uses: actions/upload-artifact@v7
         with:

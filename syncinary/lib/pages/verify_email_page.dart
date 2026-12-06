@@ -92,6 +92,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
         if (!mounted) return;
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(
+            settings: const RouteSettings(name: OnboardingPage.routeName),
             builder: (_) => OnboardingPage(groupService: widget.groupService),
           ),
           (_) => false,
