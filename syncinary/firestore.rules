@@ -76,9 +76,12 @@ service cloud.firestore {
         // Only admins may add an item straight onto the itinerary.
         allow create: if isMember() && request.resource.data.addedBy == request.auth.uid &&
           (request.resource.data.status != 'approved' || isAdmin());
-        // Members edit content; only admins change status (approving a suggestion).
+        // Members edit content; only admins change locations or approve suggestions.
+        // The editor may save a location together with the other content fields.
         allow update: if isMember() && (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['day', 'title', 'details']) ||
+          (isAdmin() && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['day', 'title', 'details', 'location'])) ||
           (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])));
       }
       // Only the proxy writes these, through the admin SDK, which bypasses rules.
