@@ -73,6 +73,31 @@ jobs:
       - name: Test web Google sign-in
         run: flutter test --platform chrome test/google_sign_in_test.dart
 
+      - name: Set up Node.js for browser tests
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Build onboarding browser test
+        run: flutter build web --debug --no-web-resources-cdn --target=test/browser/onboarding_refresh_app.dart --output=build/onboarding-refresh
+
+      - name: Test onboarding across browser reloads (302-1)
+        run: node --test test/browser/onboarding_refresh.test.mjs
+
+      - name: Build page-transition benchmark (release)
+        run: flutter build web --release --no-web-resources-cdn --target=test/browser/page_load_app.dart --output=build/page-load
+
+      - name: Check two-second page-transition budget (N-101-1)
+        run: node --test test/browser/page_load.test.mjs
+
+      - name: Upload page-transition timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: page-load-timings
+          path: syncinary/build/page-load-report/
+          if-no-files-found: warn
+
       - name: Upload coverage
         uses: actions/upload-artifact@v7
         with:
