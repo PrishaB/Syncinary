@@ -751,6 +751,93 @@ void main() {
     expect((await groups.doc(other.id).get()).exists, isTrue);
   });
 
+  // ── 501-1: a regular member attempting a leader action ──
+
+  test('[501-1] A regular member cannot rename the group', () async {
+    final firestore = FakeFirebaseFirestore();
+    final group = await seedGroup(firestore, 'bali', {
+      'me-uid': memberData('You', 'admin'),
+      'alex-uid': memberData('Alex Chen', 'user'),
+    });
+    final alex = await seedService(firestore,
+        uid: 'alex-uid', email: 'alex@syncinary.app', username: 'Alex');
+
+    await expectLater(
+      alex.renameGroup(group, 'Alex Was Here'),
+      throwsA(isA<NotAdminException>()),
+    );
+
+    final data = (await firestore.collection('groups').doc('bali').get()).data()!;
+    expect(data['name'], 'Bali Trip 2026');
+  });
+
+  test('[501-1] An admin demoted after their screen loaded cannot rename the group', () async {
+    final firestore = FakeFirebaseFirestore();
+    final me =
+        await seedService(firestore, uid: 'me-uid', email: 'me@syncinary.app', username: 'You');
+    final staleGroup = await seedGroup(firestore, 'bali', {
+      'me-uid': memberData('You', 'admin'),
+      'alex-uid': memberData('Alex Chen', 'user'),
+    });
+
+    await me.transferAdmin(staleGroup, staleGroup.memberById('alex-uid')!);
+    // `staleGroup` still says "me" is admin, but the stored group doesn't.
+    await expectLater(
+      me.renameGroup(staleGroup, 'Renamed Anyway'),
+      throwsA(isA<NotAdminException>()),
+    );
+
+    final data = (await firestore.collection('groups').doc('bali').get()).data()!;
+    expect(data['name'], 'Bali Trip 2026');
+  });
+
+  test('[501-1] A non-member cannot rename the group', () async {
+    final firestore = FakeFirebaseFirestore();
+    final group = await seedGroup(firestore, 'bali', {
+      'me-uid': memberData('You', 'admin'),
+    });
+    final outsider = await seedService(firestore,
+        uid: 'sam-uid', email: 'sam@syncinary.app', username: 'Sam');
+
+    await expectLater(
+      outsider.renameGroup(group, 'Not Mine'),
+      throwsA(isA<NotAdminException>()),
+    );
+    final data = (await firestore.collection('groups').doc('bali').get()).data()!;
+    expect(data['name'], 'Bali Trip 2026');
+  });
+
+  testWidgets('[501-1] Renaming after losing admin shows an error and keeps the name',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final firestore = FakeFirebaseFirestore();
+    final group = await seedGroup(firestore, 'bali', {
+      'me-uid': memberData('You', 'admin'),
+      'alex-uid': memberData('Alex Chen', 'user'),
+    });
+    final me =
+        await seedService(firestore, uid: 'me-uid', email: 'me@syncinary.app', username: 'You');
+    await pumpPage(tester, GroupDetailPage(group: group, service: me));
+
+    await tester.tap(find.text('Bali Trip 2026'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rename Group'), findsOneWidget);
+
+    // Another admin action demotes "me" while the dialog is open.
+    await firestore.collection('groups').doc('bali').update({
+      'members.me-uid.role': 'user',
+      'members.alex-uid.role': 'admin',
+    });
+    await tester.enterText(find.byType(TextField), 'Renamed Anyway');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text("You're no longer an admin of this group."), findsOneWidget);
+    final data = (await firestore.collection('groups').doc('bali').get()).data()!;
+    expect(data['name'], 'Bali Trip 2026');
+  });
+
   // ── 501-10: admin-only controls on the group page ──
 
   testWidgets('[501-10] Admin-only controls show for an admin and are hidden for a user',

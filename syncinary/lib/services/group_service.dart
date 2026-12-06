@@ -178,8 +178,18 @@ class GroupService {
     return Group.fromDoc(snap);
   }
 
-  Future<void> renameGroup(Group group, String newName) =>
-      _groups.doc(group.id).update({'name': newName});
+  /// Admin only. The check reads the group as stored now, not the possibly
+  /// stale [group], so an admin who was demoted after their screen loaded is
+  /// refused too. The Firestore rules enforce the same on the server.
+  ///
+  /// Throws [NotAdminException] if the current user isn't an admin.
+  Future<void> renameGroup(Group group, String newName) async {
+    final current = await _groups.doc(group.id).get();
+    if (!current.exists || !isAdmin(Group.fromDoc(current))) {
+      throw const NotAdminException();
+    }
+    await _groups.doc(group.id).update({'name': newName});
+  }
 
   /// If [members] is non-empty but has no admin, promotes the longest-tenured
   /// member (earliest in [joinOrder]), so a group is never left without one.
