@@ -3,15 +3,22 @@ import 'package:flutter/material.dart';
 
 import '../pages/groups/my_groups_page.dart';
 import '../pages/login_page.dart';
+import '../pages/onboarding_page.dart';
 import '../pages/verify_email_page.dart';
 import '../services/group_service.dart';
 
-/// Routes to login, email verification, or groups based on auth state.
+/// Gates the landing page and restored tutorial on the current auth state.
 class AuthGate extends StatelessWidget {
-  const AuthGate({super.key, this.auth, this.groupService});
+  const AuthGate({
+    super.key,
+    this.auth,
+    this.groupService,
+    this.showOnboarding = false,
+  });
 
   final FirebaseAuth? auth;
   final GroupService? groupService;
+  final bool showOnboarding;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +33,9 @@ class AuthGate extends StatelessWidget {
 
         if (snapshot.hasData) {
           return snapshot.data!.emailVerified
-              ? MyGroupsPage(service: groupService)
+              ? showOnboarding
+                    ? OnboardingPage(groupService: groupService)
+                    : MyGroupsPage(service: groupService)
               : VerifyEmailPage(auth: auth, groupService: groupService);
         }
 
