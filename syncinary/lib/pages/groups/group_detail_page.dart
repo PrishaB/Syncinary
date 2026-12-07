@@ -121,6 +121,12 @@ class _GroupDetailPageState extends State<GroupDetailPage> {
     setState(() => _busy = true);
     try {
       await _service.renameGroup(group, newName);
+    } on NotAdminException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("You're no longer an admin of this group.")),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
