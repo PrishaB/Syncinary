@@ -201,6 +201,7 @@ jobs:
 
       # Scans syncinary/pubspec.lock and the proxy's npm packages.
       # .github/ is skipped: its actions are CI tools, not app dependencies.
+      # Firestore emulator tests are development tooling, not shipped dependencies.
       # Doc/SBOM.json is skipped so the committed SBOM isn't read as input.
       - name: Generate SBOM
         env:
@@ -209,6 +210,7 @@ jobs:
           version=$(grep '^version:' syncinary/pubspec.yaml | awk '{print $2}')
           "$RUNNER_TEMP/syft" dir:. \
             --exclude './.github/**' \
+            --exclude './syncinary/test/firestore/**' \
             --exclude './Doc/SBOM.json' \
             --source-name Syncinary --source-version "$version" \
             -o cyclonedx-json=Doc/SBOM.json
