@@ -8,7 +8,13 @@ const { performance } = require('node:perf_hooks');
 
 process.env.SERPAPI_KEY = 'test-serpapi-key';
 
-const { app, setFlightFetch, resetFlightFetch } = require('./server');
+const {
+  app,
+  setFlightFetch,
+  resetFlightFetch,
+  setSearchVerifyIdToken,
+  resetSearchAuth,
+} = require('./server');
 
 const REQUEST_COUNT = 50;
 const SEARCH_PATH =
@@ -17,6 +23,8 @@ const SEARCH_PATH =
 // Share one temporary HTTP server across the requests in each test.
 // Opening a new server for every request would distort timing measurements.
 async function withServer(run) {
+  // One signed-in user; 50 searches stay under the per-user limit (#155).
+  setSearchVerifyIdToken(async () => ({ uid: 'n201-2-user' }));
   const server = app.listen(0, '127.0.0.1');
 
   try {
@@ -35,6 +43,7 @@ async function withServer(run) {
       server.close((error) => (error ? reject(error) : resolve()));
     });
     resetFlightFetch();
+    resetSearchAuth();
   }
 }
 

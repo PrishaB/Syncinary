@@ -7,6 +7,8 @@ const {
   app,
   setFlightFetch,
   resetFlightFetch,
+  setSearchVerifyIdToken,
+  resetSearchAuth,
 } = require('./server');
 
 // Starts the Express app on a temporary port for a single request.
@@ -48,8 +50,14 @@ async function request(path) {
   }
 }
 
+// These tests cover the routes themselves; searchGuard.test.js covers auth (#155).
+test.beforeEach(() => {
+  setSearchVerifyIdToken(async () => ({ uid: 'test-user' }));
+});
+
 test.afterEach(() => {
   resetFlightFetch();
+  resetSearchAuth();
 });
 
 test('[201-5] GET /flights returns best_flights when available', async () => {

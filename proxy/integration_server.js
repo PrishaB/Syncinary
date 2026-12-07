@@ -1,7 +1,13 @@
 
 process.env.SERPAPI_KEY = 'integration-test-key';
 
-const { app, setFlightFetch } = require('./server');
+const { app, setFlightFetch, setSearchVerifyIdToken } = require('./server');
+
+// Stands in for Firebase Auth: only the token flight_proxy_test.dart sends (#155).
+setSearchVerifyIdToken(async (header) => {
+  if (header !== 'Bearer integration-test-token') throw new Error('unauthenticated');
+  return { uid: 'integration-user' };
+});
 
 setFlightFetch(async (url) => {
   const origin = new URL(url).searchParams.get('departure_id');

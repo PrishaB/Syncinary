@@ -24,9 +24,11 @@ and `node-fetch@2` — v2 is deliberate, it's the last CommonJS release of the
 package.
 `firebase-admin` is used only through its modular entry points
 (`firebase-admin/app`, `/auth`, `/firestore`; 14.x removed the legacy
-`admin.*` namespace). It is only initialized lazily by `/recommendations`
-(needs `GOOGLE_APPLICATION_CREDENTIALS`, see `.env.example`); `/flights` and
-the tests never touch it.
+`admin.*` namespace). It is initialized lazily: the search routes use only `getAuth().verifyIdToken`
+(needs `FIREBASE_PROJECT_ID`), and `/recommendations` also reads Firestore
+(needs `GOOGLE_APPLICATION_CREDENTIALS`, see `.env.example`). Tests never touch
+it: they swap in fake verifiers (`setSearchVerifyIdToken`,
+`setRecommendationDeps`).
 
 Run `npm ci` before starting the server. Older runtime dependencies (`express`, `cors`,
 `node-fetch`) are still vendored in `node_modules/` from before, but newer ones
@@ -63,13 +65,19 @@ call by accident, and CI (which has neither) always skips it. See
 
 - `SERPAPI_KEY` is read from `process.env` (see Setup / run above) — never
   hardcode a key in source again. The key that used to be hardcoded here is
-  still live in this repo's git history (removing it from `server.js` doesn't
-  erase old commits) — **rotate it in the SerpApi dashboard** and use the new
-  value locally / in deployment secrets (#20). CI's gitleaks job detects
+  still in this repo's git history (removing it from `server.js` doesn't
+  erase old commits), but it has been rotated in the SerpApi dashboard and no
+  longer works (#20). If a key ever leaks again, rotate it the same way and
+  update local `.env` files and the deployment secret. CI's gitleaks job detects
   SerpApi keys with a custom `serpapi-key` rule and allowlists only that old
   commit's finding in `.gitleaksignore`.
 - Never forward the SerpApi key to the client, and don't log full upstream
   responses that may carry it.
+- Every route that spends paid quota (`/flights*`, `/hotels`, `/airports`,
+  `/cities`, `/hotel-places`, `/places`) sits behind `searchGuard.js`: per-IP
+  limit, then a verified Firebase ID token (401 otherwise), then a per-user
+  limit (#155). A new paid route must be added to that `app.use` list in
+  `server.js`; the app sends the token through `lib/services/proxy_auth.dart`.
 - `POST /recommendations` must verify the Firebase ID token before any
   Firestore or Gemini work and take the uid only from the verified token. Never
   forward upstream error text, `raw`, or tokens to the client or logs.
