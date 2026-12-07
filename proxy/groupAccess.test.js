@@ -54,11 +54,17 @@ test('[502-4] group access authenticates, checks membership and returns only saf
   const response = await request('preferences', 'a');
   assert.equal(response.headers.get('cache-control'), 'no-store');
   const summary = await response.json();
-  assert.equal(summary.memberCount, 3);
-  assert.equal(summary.fields.budgetPerPersonUsd.average, 600);
-  assert.deepEqual(summary.fields.activities.counts, { Hiking: 3 });
-  assert.equal(JSON.stringify(summary).includes('private'), false);
-  assert.equal(JSON.stringify(summary).includes('example.com'), false);
+  // Exact response equality also rejects any leaked profile fields or values.
+  assert.deepEqual(summary, {
+    memberCount: 3,
+    respondentCount: 3,
+    fields: {
+      budgetPerPersonUsd: { responseCount: 3, average: 600, counts: {} },
+      activities: { responseCount: 3, average: null, counts: { Hiking: 3 } },
+      dietaryNeeds: { responseCount: 0, average: null, counts: {} },
+      tripPace: { responseCount: 0, average: null, counts: {} },
+    },
+  });
   delete docs['groups/trip'].members.a;
   assert.equal((await request('preferences', 'a')).status, 403);
   assert.equal((await request('invitee?email=b@example.com', 'a')).status, 403);
