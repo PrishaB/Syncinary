@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
- 
+import '../services/proxy_auth.dart';
+
 class AmadeusService {
   static const _proxyUrl = String.fromEnvironment(
     'PROXY_URL',
     defaultValue: 'http://localhost:3000',
   );
- 
+
   /// Searches outbound flights. Pass [returnDate] for a round trip —
   /// each returned offer will include a `departure_token` you pass to
   /// [searchReturnFlights] to get that offer's return-leg options.
@@ -27,14 +28,14 @@ class AmadeusService {
         'returnDate': ?returnDate,
       },
     );
-    final res = await http.get(uri);
+    final res = await http.get(uri, headers: await ProxyAuth.headers());
     if (res.statusCode == 200) {
       return jsonDecode(res.body) as List<dynamic>;
     } else {
       throw Exception('Flight search failed: ${res.body}');
     }
   }
- 
+
   /// Given a round-trip outbound offer's `departure_token`, returns that
   /// offer's matching return-leg options.
   Future<List<dynamic>> searchReturnFlights({
@@ -55,14 +56,14 @@ class AmadeusService {
         'departureToken': departureToken,
       },
     );
-    final res = await http.get(uri);
+    final res = await http.get(uri, headers: await ProxyAuth.headers());
     if (res.statusCode == 200) {
       return jsonDecode(res.body) as List<dynamic>;
     } else {
       throw Exception('Return flight search failed: ${res.body}');
     }
   }
- 
+
   /// Given a selected offer's `booking_token`, returns SerpApi's raw
   /// `booking_options` array (airline/OTA names, prices, and either a
   /// direct `url` or a `post_data` + `booking_request.url` pair).
@@ -84,7 +85,7 @@ class AmadeusService {
         'returnDate': ?returnDate,
       },
     );
-    final res = await http.get(uri);
+    final res = await http.get(uri, headers: await ProxyAuth.headers());
     if (res.statusCode == 200) {
       return jsonDecode(res.body) as List<dynamic>;
     } else {
@@ -108,7 +109,7 @@ class AmadeusService {
       },
     );
 
-    final res = await http.get(uri);
+    final res = await http.get(uri, headers: await ProxyAuth.headers());
 
     if (res.statusCode == 200) {
       return jsonDecode(res.body) as List<dynamic>;

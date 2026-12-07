@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'proxy_auth.dart';
 
 class CityService {
   CityService({http.Client? client}) : _client = client ?? http.Client();
@@ -15,6 +16,7 @@ class CityService {
           Uri.parse(
             '$_proxyUrl/cities',
           ).replace(queryParameters: {'q': query.trim()}),
+          headers: await ProxyAuth.headers(),
         )
         .timeout(const Duration(seconds: 10));
     if (response.statusCode != 200) {
