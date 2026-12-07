@@ -19,6 +19,7 @@ const app = express();
 const TRUST_PROXY_HOPS = Number.parseInt(process.env.TRUST_PROXY_HOPS || '0', 10);
 if (TRUST_PROXY_HOPS > 0) app.set('trust proxy', TRUST_PROXY_HOPS);
 app.use(cors());
+app.use('/groups', require('./groupAccess').createGroupAccessRouter());
 app.use('/airports', require('./airports').createAirportRouter());
 app.use('/cities', require('./cities').createCityRouter());
 app.use('/hotel-places', require('./hotelPlaces').createHotelPlaceRouter());

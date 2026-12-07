@@ -1,7 +1,7 @@
 import 'user_preferences.dart';
 
 /// Presentation aggregates only: no member identifiers or individual answers.
-/// This is not a server-side privacy boundary; raw preferences remain in users.
+/// Production summaries are computed by the proxy; raw profiles stay private.
 class GroupPreferencesSummary {
   GroupPreferencesSummary._({
     required this.memberCount,
@@ -14,6 +14,27 @@ class GroupPreferencesSummary {
   final int memberCount;
   final int respondentCount;
   final List<PreferenceSummary> fields;
+
+  factory GroupPreferencesSummary.fromMap(Map<String, dynamic> data) {
+    final fields = data['fields'] as Map<String, dynamic>;
+    return GroupPreferencesSummary._(
+      memberCount: data['memberCount'] as int,
+      respondentCount: data['respondentCount'] as int,
+      fields: List.unmodifiable(
+        userPreferenceFields.map((field) {
+          final value = fields[field.id] as Map<String, dynamic>;
+          return PreferenceSummary(
+            field: field,
+            responseCount: value['responseCount'] as int,
+            average: (value['average'] as num?)?.toDouble(),
+            counts: Map<String, int>.unmodifiable(
+              (value['counts'] as Map).cast<String, int>(),
+            ),
+          );
+        }),
+      ),
+    );
+  }
 
   factory GroupPreferencesSummary.fromPreferences(
     Iterable<UserPreferences> preferences,

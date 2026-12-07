@@ -4,138 +4,130 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/group_preferences_summary.dart';
-import '../models/user_preferences.dart';
+import 'group_access_service.dart';
 
 class GroupPreferencesAccessException implements Exception {
   const GroupPreferencesAccessException();
 }
 
-/// Combines current members' saved preferences for the summary screen.
-///
-/// Membership/session checks here protect the UI, not Firestore itself. This
-/// uses the existing users collection; production access control must be
-/// enforced by Firestore rules or moved to a server-side aggregate endpoint.
-/// Never broaden users-document read permissions just to enable this screen.
+/// Reads only server aggregates. Membership and session changes clear the UI
+/// immediately; other members' preference changes refresh every five seconds.
 class GroupPreferencesService {
-  GroupPreferencesService({FirebaseFirestore? firestore, FirebaseAuth? auth})
-    : _firestore = firestore ?? FirebaseFirestore.instance,
-      _auth = auth ?? FirebaseAuth.instance;
+  GroupPreferencesService({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+    Future<GroupPreferencesSummary> Function(String groupId)? loadSummary,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _auth = auth ?? FirebaseAuth.instance,
+       _loadSummary = loadSummary;
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
+  final Future<GroupPreferencesSummary> Function(String)? _loadSummary;
 
-  /// Null clears the previous summary while membership/preferences reload.
-  /// An error clears the UI rather than displaying an incomplete aggregate.
   Stream<GroupPreferencesSummary?> watchSummary(String groupId) {
     late final StreamController<GroupPreferencesSummary?> controller;
     StreamSubscription<User?>? authSubscription;
     StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
     groupSubscription;
-    final memberSubscriptions =
-        <StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>>[];
+    StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? ownSubscription;
+    Timer? timer;
     var generation = 0;
     var stopped = false;
-
-    Future<void> cancelMembers() async {
-      final previous = memberSubscriptions.toList();
-      memberSubscriptions.clear();
-      await Future.wait(previous.map((subscription) => subscription.cancel()));
-    }
+    var allowed = false;
+    var loading = false;
+    final user = _auth.currentUser;
+    bool sameUser() =>
+        user != null &&
+        _auth.currentUser?.uid == user.uid &&
+        _auth.currentUser?.emailVerified == true;
 
     void denyAccess() {
       if (stopped) return;
       stopped = true;
       generation++;
+      timer?.cancel();
       controller.addError(const GroupPreferencesAccessException());
-      unawaited(cancelMembers());
       unawaited(groupSubscription?.cancel());
+      unawaited(ownSubscription?.cancel());
     }
 
-    void start() {
-      final user = _auth.currentUser;
-      if (user == null || !user.emailVerified) {
+    Future<void> refresh() async {
+      if (stopped || !allowed || loading) return;
+      if (!sameUser()) {
         denyAccess();
         return;
       }
-      final uid = user.uid;
-      bool sameUser() =>
-          _auth.currentUser?.uid == uid &&
-          _auth.currentUser?.emailVerified == true;
+      final version = generation;
+      loading = true;
+      try {
+        final summary = _loadSummary != null
+            ? await _loadSummary(groupId)
+            : GroupPreferencesSummary.fromMap(
+                await GroupAccessService(
+                  auth: _auth,
+                ).get(groupId, 'preferences'),
+              );
+        if (stopped || version != generation) return;
+        if (!sameUser()) {
+          denyAccess();
+          return;
+        }
+        controller.add(summary);
+      } catch (error, stack) {
+        if (!stopped && version == generation) {
+          controller.addError(error, stack);
+        }
+      } finally {
+        loading = false;
+        if (!stopped && version != generation) unawaited(refresh());
+      }
+    }
 
-      authSubscription = _auth.authStateChanges().listen((current) {
-        if (current?.uid != uid || current?.emailVerified != true) denyAccess();
+    void start() {
+      if (!sameUser()) {
+        denyAccess();
+        return;
+      }
+      authSubscription = _auth.authStateChanges().listen((_) {
+        if (!sameUser()) denyAccess();
       }, onError: (Object error) => denyAccess());
-
       groupSubscription = _firestore
           .collection('groups')
           .doc(groupId)
           .snapshots()
-          .listen(
-            (document) {
-              if (stopped) return;
-              final data = document.data();
-              final members = data?['members'];
-              final memberIds = data?['memberIds'];
-              if (!sameUser() ||
-                  members is! Map ||
-                  memberIds is! List ||
-                  !members.containsKey(uid) ||
-                  !memberIds.contains(uid)) {
-                denyAccess();
-                return;
-              }
-              final ids = members.keys
-                  .whereType<String>()
-                  .where(memberIds.contains)
-                  .toSet();
-              final version = ++generation;
-              controller.add(null);
-              // Generation checks invalidate old callbacks immediately; new
-              // reads need not wait for the previous listeners to tear down.
-              unawaited(cancelMembers());
-              final loaded = <String, UserPreferences>{};
-              for (final id in ids) {
-                memberSubscriptions.add(
-                  _firestore
-                      .collection('users')
-                      .doc(id)
-                      .snapshots()
-                      .listen(
-                        (snapshot) {
-                          if (stopped || version != generation) return;
-                          if (!sameUser()) {
-                            denyAccess();
-                            return;
-                          }
-                          final raw = snapshot.data()?['preferences'];
-                          loaded[id] = UserPreferences.fromMap(
-                            raw is Map ? Map<String, dynamic>.from(raw) : null,
-                          );
-                          if (loaded.length == ids.length) {
-                            controller.add(
-                              GroupPreferencesSummary.fromPreferences(
-                                loaded.values,
-                              ),
-                            );
-                          }
-                        },
-                        onError: (Object error, StackTrace stack) {
-                          if (stopped || version != generation) return;
-                          // Prevent other member events from restoring stale results.
-                          loaded.remove(id);
-                          controller.addError(error, stack);
-                        },
-                      ),
-                );
-              }
-            },
-            onError: (Object error, StackTrace stack) {
-              if (stopped) return;
-              generation++;
-              unawaited(cancelMembers());
-              controller.addError(error, stack);
-            },
-          );
+          .listen((document) {
+            if (stopped) return;
+            final data = document.data();
+            final members = data?['members'];
+            final ids = data?['memberIds'];
+            if (!sameUser() ||
+                members is! Map ||
+                ids is! List ||
+                !members.containsKey(user!.uid) ||
+                !ids.contains(user.uid)) {
+              denyAccess();
+              return;
+            }
+            allowed = true;
+            generation++;
+            controller.add(null);
+            unawaited(refresh());
+          }, onError: (Object error) => denyAccess());
+      // Own preferences remain readable and can trigger an immediate refresh.
+      ownSubscription = _firestore
+          .collection('users')
+          .doc(user!.uid)
+          .snapshots()
+          .listen((_) {
+            if (stopped) return;
+            generation++;
+            unawaited(refresh());
+          }, onError: (Object error) => denyAccess());
+      timer = Timer.periodic(
+        const Duration(seconds: 5),
+        (_) => unawaited(refresh()),
+      );
     }
 
     controller = StreamController<GroupPreferencesSummary?>(
@@ -143,9 +135,10 @@ class GroupPreferencesService {
       onCancel: () async {
         stopped = true;
         generation++;
+        timer?.cancel();
         await authSubscription?.cancel();
         await groupSubscription?.cancel();
-        await cancelMembers();
+        await ownSubscription?.cancel();
       },
     );
     return controller.stream;

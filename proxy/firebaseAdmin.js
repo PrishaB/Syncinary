@@ -50,7 +50,7 @@ async function verifyIdTokenFromHeader(header) {
   const match = typeof header === 'string' ? /^Bearer\s+(\S+)$/i.exec(header) : null;
   if (!match) throw new Error('missing bearer token');
   const decoded = await require('firebase-admin/auth').getAuth(getApp()).verifyIdToken(match[1]);
-  return { uid: decoded.uid };
+  return { uid: decoded.uid, emailVerified: decoded.email_verified === true };
 }
 
 module.exports = { getFirestore, verifyIdTokenFromHeader };
