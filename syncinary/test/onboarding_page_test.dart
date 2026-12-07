@@ -51,8 +51,8 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
 
-      // Recreate the page with fresh state. A browser reload through AuthGate
-      // is a separate system check; this covers only the tutorial widget.
+      // Recreate the widget with fresh state. The real document reload through
+      // AuthGate is exercised by browser/onboarding_refresh.test.mjs.
       await pumpOnboarding(tester);
       await tester.pumpAndSettle();
 

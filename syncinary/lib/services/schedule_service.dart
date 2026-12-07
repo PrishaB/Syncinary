@@ -104,8 +104,9 @@ class ScheduleService {
   static const maxBatchWrites = 500;
 
   /// Adds every item, and the days they need, in one atomic batch, tagged as
-  /// AI-sourced from [sourceDestination]. Throws [ArgumentError], writing
-  /// nothing, if that would exceed [maxBatchWrites].
+  /// AI-sourced from [sourceDestination], with each item's location when it
+  /// has one. Throws [ArgumentError], writing nothing, if that would exceed
+  /// [maxBatchWrites] or an item's location is invalid.
   Future<void> addItems(
     String groupId,
     List<PendingScheduleItem> items, {
@@ -117,6 +118,9 @@ class ScheduleService {
     if (items.length + dayKeys.length > maxBatchWrites) {
       throw ArgumentError('Too many schedule items for one batch');
     }
+    if (items.any((item) => item.location?.isValid == false)) {
+      throw ArgumentError('Invalid trip location');
+    }
     final batch = _firestore.batch();
     final seen = <String>{};
     for (final item in items) {
@@ -126,6 +130,7 @@ class ScheduleService {
         ..._itemData(dayKey, item.type, item.title, item.details, status),
         'source': 'ai',
         'sourceDestination': sourceDestination,
+        if (item.location != null) 'location': item.location!.toMap(),
       });
     }
     return batch.commit();

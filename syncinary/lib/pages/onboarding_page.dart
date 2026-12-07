@@ -7,6 +7,8 @@ import 'groups/my_groups_page.dart';
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({super.key, this.groupService});
 
+  static const routeName = '/onboarding';
+
   /// Passed to the groups landing page when onboarding finishes.
   final GroupService? groupService;
 
@@ -49,6 +51,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(
+        settings: const RouteSettings(name: Navigator.defaultRouteName),
         builder: (_) => MyGroupsPage(service: widget.groupService),
       ),
       (_) => false,

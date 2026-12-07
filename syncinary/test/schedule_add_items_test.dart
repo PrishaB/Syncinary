@@ -2,6 +2,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:syncinary/models/schedule.dart';
+import 'package:syncinary/models/trip_location.dart';
 import 'package:syncinary/services/recommendation_to_schedule.dart';
 import 'package:syncinary/services/schedule_service.dart';
 
@@ -118,5 +119,28 @@ void main() {
 
     expect(await docs('scheduleItems'), hasLength(498));
     expect(await docs('scheduleDays'), hasLength(2));
+  });
+
+  test('[104-7] addItems saves a location when given and omits it otherwise',
+      () async {
+    const beach = TripLocation(
+        name: 'South Beach', address: 'Miami Beach', latitude: 25.78, longitude: -80.13);
+    await add([item(25, 'A').withLocation(beach), item(25, 'B')]);
+
+    final items = await docs('scheduleItems');
+    final a = items.firstWhere((i) => i['title'] == 'A');
+    final b = items.firstWhere((i) => i['title'] == 'B');
+    expect(TripLocation.fromMap(a['location'])?.name, 'South Beach');
+    expect(a['location'], beach.toMap());
+    expect(b.containsKey('location'), isFalse);
+  });
+
+  test('[104-7] addItems rejects an invalid location and writes nothing', () async {
+    const bad = TripLocation(name: 'Nowhere', latitude: 91, longitude: 0);
+    expect(() => add([item(25, 'A'), item(26, 'B').withLocation(bad)]),
+        throwsArgumentError);
+
+    expect(await docs('scheduleItems'), isEmpty);
+    expect(await docs('scheduleDays'), isEmpty);
   });
 }

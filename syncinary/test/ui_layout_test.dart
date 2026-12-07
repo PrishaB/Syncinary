@@ -244,6 +244,7 @@ void main() {
             ),
           ),
           idTokenProvider: () async => null,
+          firestore: firestore,
         );
 
         Future<void> show(Widget page, String name, {String? action}) async {

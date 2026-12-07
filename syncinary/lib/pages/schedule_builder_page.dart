@@ -11,6 +11,7 @@ import '../services/place_service.dart';
 import '../models/recommendation.dart';
 import '../services/recommendation_service.dart';
 import '../services/recommendation_to_schedule.dart';
+import '../services/itinerary_place_resolver.dart';
 import '../services/schedule_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/confirmation_dialog.dart';
@@ -112,6 +113,10 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
       SearchLocationService(hotels: widget.hotelPlaceService);
   late final RecommendationService _recommendationService =
       widget._recommendationService ?? RecommendationService();
+  // Created on first use, for placing AI items on the map.
+  PlaceService? _ownPlaces;
+  PlaceService get _places =>
+      widget.placeService ?? (_ownPlaces ??= PlaceService());
 
   // Kept in state so the advisor survives the wide/narrow layout swap
   // instead of refetching from Gemini.
@@ -130,6 +135,7 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
   @override
   void dispose() {
     if (widget.searchLocationService == null) _searchLocations.dispose();
+    _ownPlaces?.dispose();
     super.dispose();
   }
 
@@ -237,6 +243,13 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
       skipped: ready.skippedDuplicates,
       suggest: suggest,
       formatDay: formatScheduleDay,
+      // Looks up only the checked items, so they show on the trip map.
+      resolve: (items, onProgress) => resolveItemLocations(
+        items,
+        destination: dest.name,
+        search: _places.search,
+        onProgress: onProgress,
+      ),
     );
     if (selected == null || selected.isEmpty || !mounted) return;
     try {

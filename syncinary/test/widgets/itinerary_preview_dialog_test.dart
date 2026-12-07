@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -30,6 +32,7 @@ void main() {
     WidgetTester tester, {
     bool suggest = false,
     int skipped = 0,
+    ItemResolver? resolve,
   }) async {
     result = null;
     closed = false;
@@ -48,6 +51,7 @@ void main() {
                 skipped: skipped,
                 suggest: suggest,
                 formatDay: (d) => 'Day ${d.day}',
+                resolve: resolve,
               );
               closed = true;
             },
@@ -149,5 +153,71 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(CheckboxListTile), findsNWidgets(_items.length));
+  });
+
+  group('with a resolver', () {
+    late List<PendingScheduleItem> asked;
+    late Completer<List<PendingScheduleItem>> done;
+    late void Function(int) report;
+
+    Future<List<PendingScheduleItem>> resolve(
+      List<PendingScheduleItem> items,
+      void Function(int) onProgress,
+    ) {
+      asked = items;
+      report = onProgress;
+      return done.future;
+    }
+
+    testWidgets(
+      '[104-7] only checked items are resolved, with progress, and the result is returned',
+      (tester) async {
+        done = Completer();
+        await open(tester, resolve: resolve);
+        for (var i = 2; i < 7; i++) {
+          await tester.tap(box(i));
+        }
+        await tester.pump();
+        await tester.tap(find.text('Add 2 of 7 items'));
+        await tester.pump();
+
+        expect(asked.map((i) => i.title), ['A', 'B']);
+        expect(find.text('Finding places… 0 of 2'), findsOneWidget);
+        expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+            isNull);
+        expect(tester.widget<CheckboxListTile>(box(0)).onChanged, isNull);
+
+        report(1);
+        await tester.pump();
+        expect(find.text('Finding places… 1 of 2'), findsOneWidget);
+
+        final resolved = [_item(1, 'A*'), _item(1, 'B*')];
+        done.complete(resolved);
+        await tester.pump(); // let the lookup result reach the dialog
+        await tester.pumpAndSettle();
+        expect(closed, isTrue);
+        expect(result, resolved);
+      },
+    );
+
+    testWidgets('[104-7] cancelling during lookups returns null', (
+      tester,
+    ) async {
+      done = Completer();
+      await open(tester, resolve: resolve);
+      await tester.tap(find.text('Add 7 items'));
+      await tester.pump();
+      await tester.tapAt(const Offset(5, 5)); // barrier is locked
+      await tester.pump();
+      expect(find.text('Finding places… 0 of 7'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      done.complete(_items);
+      await tester.pumpAndSettle();
+      expect(closed, isTrue);
+      expect(result, isNull);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
