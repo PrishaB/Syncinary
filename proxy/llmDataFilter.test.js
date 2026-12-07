@@ -177,7 +177,7 @@ test('excludes previous searches belonging to a different group', () => {
 
 // --- Robustness ---
 
-test('handles rawData missing previousSearches and travelResults', () => {
+test('[104-2] handles rawData missing previousSearches and travelResults', () => {
   const rawData = baseRawData();
   delete rawData.previousSearches;
   delete rawData.travelResults;

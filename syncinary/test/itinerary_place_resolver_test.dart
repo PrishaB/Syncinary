@@ -16,7 +16,7 @@ TripLocation _at(String name, [double lat = 25.79]) =>
     TripLocation(name: name, latitude: lat, longitude: -80.13);
 
 void main() {
-  test('[254-1] each item gets the first valid result for "title, destination"',
+  test('[104-7] each item gets the first valid result for "title, destination"',
       () async {
     final queries = <String>[];
     final out = await resolveItemLocations(
@@ -34,7 +34,7 @@ void main() {
     expect(out.map((i) => i.title), ['Beach walk', ' Art Deco tour ']);
   });
 
-  test('[254-1] a blank destination searches the title alone', () async {
+  test('[104-7] a blank destination searches the title alone', () async {
     final queries = <String>[];
     await resolveItemLocations([_item('Beach walk')], destination: ' ',
         search: (q) async {
@@ -44,7 +44,7 @@ void main() {
     expect(queries, ['Beach walk']);
   });
 
-  test('[254-2] empty, failing and slow lookups leave only those items unplaced',
+  test('[104-7] empty, failing and slow lookups leave only those items unplaced',
       () async {
     final never = Completer<List<TripLocation>>();
     final out = await resolveItemLocations(
@@ -62,7 +62,7 @@ void main() {
     expect(out.map((i) => i.location?.name), [null, 'ok', null, null, 'ok2']);
   });
 
-  test('[254-3] at most [concurrency] lookups run at once and progress counts up',
+  test('[104-7] at most [concurrency] lookups run at once and progress counts up',
       () async {
     var running = 0;
     var peak = 0;

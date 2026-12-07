@@ -1006,7 +1006,7 @@ void main() {
       expect(docs.single['day'], '2026-06-01');
     });
 
-    testWidgets('[254-1] added items get a place from a "title, destination" lookup',
+    testWidgets('[104-7] added items get a place from a "title, destination" lookup',
         (tester) async {
       final queries = <String>[];
       final places = PlaceService(client: MockClient((request) async {

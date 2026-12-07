@@ -121,7 +121,7 @@ void main() {
     expect(await docs('scheduleDays'), hasLength(2));
   });
 
-  test('[254-4] addItems saves a location when given and omits it otherwise',
+  test('[104-7] addItems saves a location when given and omits it otherwise',
       () async {
     const beach = TripLocation(
         name: 'South Beach', address: 'Miami Beach', latitude: 25.78, longitude: -80.13);
@@ -135,7 +135,7 @@ void main() {
     expect(b.containsKey('location'), isFalse);
   });
 
-  test('[254-4] addItems rejects an invalid location and writes nothing', () async {
+  test('[104-7] addItems rejects an invalid location and writes nothing', () async {
     const bad = TripLocation(name: 'Nowhere', latitude: 91, longitude: 0);
     expect(() => add([item(25, 'A'), item(26, 'B').withLocation(bad)]),
         throwsArgumentError);
