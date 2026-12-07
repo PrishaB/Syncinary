@@ -10,6 +10,7 @@ const {
   rateLimitedHandler,
   bodyErrorHandler,
 } = require('./recommendationRoute');
+const { createSearchGuard, SEARCH_IP_LIMIT, SEARCH_USER_LIMIT } = require('./searchGuard');
 
 const app = express();
 // Behind a load balancer (e.g. Cloud Run) req.ip is the balancer's address
@@ -19,6 +20,27 @@ const app = express();
 const TRUST_PROXY_HOPS = Number.parseInt(process.env.TRUST_PROXY_HOPS || '0', 10);
 if (TRUST_PROXY_HOPS > 0) app.set('trust proxy', TRUST_PROXY_HOPS);
 app.use(cors());
+
+// Search routes spend the team's paid SerpApi and Google quota, so they need a
+// Firebase ID token and are rate-limited per IP and per user (#155). Tests swap
+// the verifier with setSearchVerifyIdToken.
+let searchVerifyIdToken;
+const searchGuard = createSearchGuard({
+  getVerifyIdToken: () =>
+    searchVerifyIdToken ?? ((header) => require('./firebaseAdmin').verifyIdTokenFromHeader(header)),
+});
+// '/flights' also covers /flights/return and /flights/booking.
+app.use(['/flights', '/hotels', '/airports', '/cities', '/hotel-places', '/places'], searchGuard.middleware);
+
+function setSearchVerifyIdToken(verify) {
+  searchVerifyIdToken = verify;
+}
+
+function resetSearchAuth() {
+  searchVerifyIdToken = undefined;
+  searchGuard.reset();
+}
+
 app.use('/groups', require('./groupAccess').createGroupAccessRouter());
 app.use('/airports', require('./airports').createAirportRouter());
 app.use('/cities', require('./cities').createCityRouter());
@@ -274,4 +296,8 @@ module.exports = {
   resetRecommendationRateLimits,
   RECOMMENDATION_IP_LIMIT,
   RECOMMENDATION_USER_LIMIT,
+  setSearchVerifyIdToken,
+  resetSearchAuth,
+  SEARCH_IP_LIMIT,
+  SEARCH_USER_LIMIT,
 };
