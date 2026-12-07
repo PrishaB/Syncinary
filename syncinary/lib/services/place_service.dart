@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'proxy_auth.dart';
 import '../models/trip_location.dart';
 
 class PlaceService {
@@ -17,6 +18,7 @@ class PlaceService {
           Uri.parse(
             '$_proxyUrl/places',
           ).replace(queryParameters: {'q': query.trim()}),
+          headers: await ProxyAuth.headers(),
         )
         .timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) throw Exception('Place search unavailable');

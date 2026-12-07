@@ -50,7 +50,7 @@ flowchart LR
     hosting -. serves web build .-> user
     services -- Firebase SDK --> auth
     services -- Firebase SDK, live streams --> db
-    services -- HTTPS --> search
+    services -- HTTPS + ID token --> search
     services -- HTTPS + ID token --> rec
     search --> serp
     search --> places
@@ -59,7 +59,7 @@ flowchart LR
     rec --> gemini
 ```
 
-The sections below look at three parts of this picture more closely.
+The sections below look at three parts of this picture more closely. For trust boundaries and every data flow, see the [Data Flow Diagram](Data_Flow_Diagram.md).
 
 ### Data path: client and Firestore
 
