@@ -4,6 +4,7 @@
 !package.json
 !package-lock.json
 !server.js
+!groupAccess.js
 !airports.js
 !cities.js
 !hotelPlaces.js

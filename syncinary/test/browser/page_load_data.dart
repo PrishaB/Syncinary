@@ -233,6 +233,10 @@ class BenchmarkRecommendations
     with _UnsupportedCalls
     implements RecommendationService {
   @override
+  Future<RecommendationResult> loadLatestSaved(String groupId) async =>
+      const NoSavedRecommendation();
+
+  @override
   Future<RecommendationResult> fetchRecommendations(
     SearchContext context,
   ) async => const RecommendationFailure(

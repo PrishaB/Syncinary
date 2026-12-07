@@ -8,7 +8,7 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow read: if isSignedIn();
+      allow read: if isSignedIn() && request.auth.uid == uid;
       allow create, update: if isSignedIn() && request.auth.uid == uid;
       // Account deletion may remove only the caller's own profile.
       allow delete: if isSignedIn() && request.auth.uid == uid;
@@ -42,13 +42,26 @@ service cloud.firestore {
           request.resource.data.memberIds.toSet() ==
             resource.data.memberIds.toSet().difference([request.auth.uid].toSet());
       }
+      // Admin membership must be backed by an invitation issued by a current
+      // admin to this account. The client consumes it in the same batch.
+      function hasAdminInvite() {
+        let inviteId = request.resource.data.members[request.auth.uid].inviteId;
+        let invite = get(/databases/$(database)/documents/invites/$(inviteId)).data;
+        return invite.groupId == groupId && invite.role == 'admin' &&
+          invite.status == 'pending' && invite.recipientUid == request.auth.uid &&
+          invite.recipientEmail == request.auth.token.email.lower() &&
+          invite.senderUid in resource.data.memberIds &&
+          resource.data.members[invite.senderUid].role == 'admin' &&
+          !existsAfter(/databases/$(database)/documents/invites/$(inviteId));
+      }
       // A non-member adds exactly themselves.
       function isJoining() {
         return !(request.auth.uid in resource.data.memberIds) &&
           onlyMyMembershipChanged() &&
           request.resource.data.memberIds.toSet() ==
             resource.data.memberIds.toSet().union([request.auth.uid].toSet()) &&
-          request.resource.data.members[request.auth.uid].role in ['user', 'admin'];
+          (request.resource.data.members[request.auth.uid].role == 'user' ||
+           (request.resource.data.members[request.auth.uid].role == 'admin' && hasAdminInvite()));
       }
 
       allow read: if isSignedIn() && request.auth.uid in resource.data.memberIds;

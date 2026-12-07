@@ -2,6 +2,27 @@
 
 Small Express backend. `server.js` proxies flight search to SerpApi.
 
+## Private profiles and group access
+
+`users/{uid}` is readable only by its owner. The Flutter client uses these
+Firebase-ID-token-authenticated endpoints for cross-account features:
+
+- `GET /groups/:groupId/invitee?email=...`: current members can look up an
+  invitation recipient's UID and username, without receiving their profile.
+- `GET /groups/:groupId/preferences`: verified current members receive only
+  preference counts and averages. Values with fewer than three responses are
+  suppressed; individual answers and free-text notes are never returned.
+
+Both endpoints use the existing Firebase Admin credentials and are rate-limited.
+The preferences screen refreshes every five seconds and on membership or own
+preference changes. Local use requires the proxy and its Firebase credentials,
+just like recommendations.
+
+Deploy the updated proxy and Flutter client together with `firestore.rules`.
+Admin invitation acceptance now adds membership and deletes the matching
+invitation in one batch; older clients cannot accept admin invitations after
+the rules update. No existing profile or invitation migration is needed.
+
 ## Production releases (Cloud Run)
 
 The release workflow deploys `syncinary-proxy` to Cloud Run in

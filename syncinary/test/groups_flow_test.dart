@@ -40,7 +40,12 @@ Future<GroupService> seedService(
     mockUser: MockUser(uid: uid, email: email, displayName: username),
     signedIn: true,
   );
-  return GroupService(firestore: firestore, auth: auth);
+  return GroupService(firestore: firestore, auth: auth, lookupInvitee: (_, email) async {
+    final matches = await firestore.collection('users').where('email', isEqualTo: email).limit(1).get();
+    if (matches.docs.isEmpty) return null;
+    final doc = matches.docs.first;
+    return {'uid': doc.id, 'username': doc.data()['username']};
+  });
 }
 
 void main() {

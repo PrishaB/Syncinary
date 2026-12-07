@@ -31,13 +31,25 @@ class DevTools {
     this.nextId = 0;
     this.pending = new Map();
     this.errors = [];
+    this.errorMessages = [];
     socket.addEventListener('message', ({ data }) => {
       const message = JSON.parse(data);
       if (message.method === 'Fetch.requestPaused') {
         this.onRequest?.(message.params).catch(error => this.errors.push(String(error)));
       }
       if (message.method === 'Runtime.exceptionThrown') {
-        this.errors.push(message.params.exceptionDetails);
+        const error = message.params.exceptionDetails;
+        this.errors.push(error);
+        // Dart release exceptions expose their useful message through a getter,
+        // which CDP's preview does not evaluate. Read it before navigation
+        // destroys the execution context; leave failed reads as unknown errors.
+        if (error.exception?.objectId) {
+          this.errorMessages.push(this.send('Runtime.callFunctionOn', {
+            objectId: error.exception.objectId,
+            functionDeclaration: 'function() { return String(this); }',
+            returnByValue: true,
+          }).then(result => { error.message = result.result?.value; }).catch(() => {}));
+        }
       }
       const callback = this.pending.get(message.id);
       if (!callback) return;

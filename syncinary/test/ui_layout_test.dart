@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:syncinary/models/group.dart';
+import 'package:syncinary/models/group_preferences_summary.dart';
 import 'package:syncinary/pages/flight_search.dart';
 import 'package:syncinary/pages/groups/group_detail_page.dart';
 import 'package:syncinary/pages/groups/join_group_page.dart';
@@ -323,7 +324,8 @@ void main() {
           GroupPreferencesPage(
             groupId: group.id,
             groupName: group.name,
-            service: GroupPreferencesService(firestore: firestore, auth: auth),
+            service: GroupPreferencesService(firestore: firestore, auth: auth,
+              loadSummary: (_) async => GroupPreferencesSummary.fromPreferences([])),
           ),
           'group-preferences',
         );
