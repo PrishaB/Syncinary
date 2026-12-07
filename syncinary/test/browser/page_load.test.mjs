@@ -94,14 +94,29 @@ function checkBudget(sample) {
     `${sample.dataset}: ${sample.from} -> ${sample.to} took ${sample.elapsedMs.toFixed(1)}ms (limit ${budgetMs}ms)`);
 }
 
-function isFallbackFontError(error) {
-  const frames = error.stackTrace?.callFrames ?? [];
-  // Blocked optional glyph fonts surface as this generic Flutter renderer error.
+function isFallbackFontError(error, blockedFontRequests) {
+  // Match the engine's diagnostic and the exact request we deliberately blocked.
+  // Minified function names change on rebuild and cannot identify an error.
+  const match = /^(?:Error: )?Flutter Web engine failed to complete HTTP request to fetch "([^"]+)":/.exec(error.message ?? '');
   return error.text === 'Uncaught' &&
     error.url?.endsWith('/main.dart.js') &&
     error.exception?.className === 'Error' &&
-    frames.map(frame => frame.functionName).join(',') === 'bs1,i5,$0,bAG,bB1,$1';
+    match !== null && blockedFontRequests.has(match[1]);
 }
+
+test('[N-101-1] only errors for deliberately blocked fallback fonts are excluded', () => {
+  const url = 'https://fonts.gstatic.com/s/notocoloremoji/test.woff2';
+  const blocked = new Set([url]);
+  const error = {
+    text: 'Uncaught', url: 'http://localhost/main.dart.js',
+    exception: { className: 'Error' },
+    message: `Flutter Web engine failed to complete HTTP request to fetch "${url}": TypeError: Failed to fetch`,
+  };
+  assert.equal(isFallbackFontError(error, blocked), true);
+  assert.equal(isFallbackFontError(error, new Set()), false);
+  assert.equal(isFallbackFontError({ ...error, message: 'Unrelated application error' }, blocked), false);
+  assert.equal(isFallbackFontError({ ...error, message: undefined }, blocked), false);
+});
 
 function summary(samples) {
   const grouped = new Map();
@@ -189,8 +204,9 @@ test('[N-101-1] primary page transitions stay within two seconds in release Chro
       }
       assert.deepEqual(externalRequests, [], 'Benchmark attempted external network requests');
       report.blockedFallbackFonts = [...blockedFontRequests];
+      await Promise.all(page.errorMessages);
       const unexpectedErrors = page.errors.filter(error =>
-        !(blockedFontRequests.size > 0 && isFallbackFontError(error)));
+        !isFallbackFontError(error, blockedFontRequests));
       assert.deepEqual(unexpectedErrors, [], 'Unexpected browser/runtime errors');
       assert.equal(report.samples.length, 2 * repetitions * (journey.length - 1));
       report.complete = true;
