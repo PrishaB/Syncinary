@@ -66,3 +66,6 @@ None observed during the completed test steps.
   under test case N-102-1.
 
 ### Screenshots
+![Search Results Before Reload](shubhi_manual_test_images/flight_results_1.jpg)
+
+![Search Results After Reload](shubhi_manual_test_images/flight_results_2.jpg)
