@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/group.dart';
 import 'schedule_service.dart';
+import 'group_access_service.dart';
 
 /// Thrown by [GroupService.inviteMemberByEmail] when nobody has a `users`
 /// profile document for the given email — i.e. they haven't signed up yet.
@@ -34,12 +35,18 @@ class NotAdminException implements Exception {
 /// The `users` collection (written by `signup_page.dart`) is:
 /// `users/{uid}: { email, username, createdAt }`.
 class GroupService {
-  GroupService({FirebaseFirestore? firestore, FirebaseAuth? auth})
-      : _firestore = firestore ?? FirebaseFirestore.instance,
-        _auth = auth ?? FirebaseAuth.instance;
+  GroupService({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+    Future<Map<String, dynamic>?> Function(String groupId, String email)?
+    lookupInvitee,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _auth = auth ?? FirebaseAuth.instance,
+       _lookupInvitee = lookupInvitee;
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
+  final Future<Map<String, dynamic>?> Function(String, String)? _lookupInvitee;
 
   /// Keep navigation and related services on the same backend/session.
   FirebaseAuth get auth => _auth;
@@ -47,11 +54,15 @@ class GroupService {
       ScheduleService(firestore: _firestore, auth: _auth);
 
   String get currentUserId => _auth.currentUser!.uid;
-  String get currentUserEmail => (_auth.currentUser?.email ?? '').trim().toLowerCase();
+  String get currentUserEmail =>
+      (_auth.currentUser?.email ?? '').trim().toLowerCase();
 
-  CollectionReference<Map<String, dynamic>> get _groups => _firestore.collection('groups');
-  CollectionReference<Map<String, dynamic>> get _users => _firestore.collection('users');
-  CollectionReference<Map<String, dynamic>> get _invites => _firestore.collection('invites');
+  CollectionReference<Map<String, dynamic>> get _groups =>
+      _firestore.collection('groups');
+  CollectionReference<Map<String, dynamic>> get _users =>
+      _firestore.collection('users');
+  CollectionReference<Map<String, dynamic>> get _invites =>
+      _firestore.collection('invites');
 
   /// Maps `inviteCode -> groupId`. Exists so joining-by-code can look up a
   /// group without querying the `groups` collection directly — a query
@@ -78,7 +89,10 @@ class GroupService {
   }
 
   Stream<Group?> groupStream(String groupId) {
-    return _groups.doc(groupId).snapshots().map((doc) => doc.exists ? Group.fromDoc(doc) : null);
+    return _groups
+        .doc(groupId)
+        .snapshots()
+        .map((doc) => doc.exists ? Group.fromDoc(doc) : null);
   }
 
   Stream<List<GroupInvite>> pendingInvitesStream() {
@@ -89,7 +103,8 @@ class GroupService {
         .map((snap) => snap.docs.map(GroupInvite.fromDoc).toList());
   }
 
-  GroupRole roleOf(Group group) => group.memberById(currentUserId)?.role ?? GroupRole.user;
+  GroupRole roleOf(Group group) =>
+      group.memberById(currentUserId)?.role ?? GroupRole.user;
 
   bool isAdmin(Group group) => roleOf(group) == GroupRole.admin;
 
@@ -119,7 +134,8 @@ class GroupService {
     void Function(
       Map<String, Map<String, dynamic>> members,
       List<String> joinOrder,
-    ) mutate,
+    )
+    mutate,
   ) async {
     final ref = _groups.doc(groupId);
     Object? failure;
@@ -132,7 +148,9 @@ class GroupService {
       final members = raw.map(
         (key, value) => MapEntry(key, Map<String, dynamic>.from(value as Map)),
       );
-      final joinOrder = List<String>.from(data['memberIds'] as List? ?? const []);
+      final joinOrder = List<String>.from(
+        data['memberIds'] as List? ?? const [],
+      );
       try {
         mutate(members, joinOrder);
       } catch (e, st) {
@@ -157,7 +175,9 @@ class GroupService {
       }
     });
     final error = failure;
-    if (error != null) Error.throwWithStackTrace(error, failureStack ?? StackTrace.current);
+    if (error != null) {
+      Error.throwWithStackTrace(error, failureStack ?? StackTrace.current);
+    }
   }
 
   Future<Group> createGroup(String name) async {
@@ -170,7 +190,11 @@ class GroupService {
       'createdAt': FieldValue.serverTimestamp(),
       'memberIds': [currentUserId],
       'members': {
-        currentUserId: {'username': username, 'email': currentUserEmail, 'role': 'admin'},
+        currentUserId: {
+          'username': username,
+          'email': currentUserEmail,
+          'role': 'admin',
+        },
       },
     });
     await _inviteCodes.doc(inviteCode).set({'groupId': ref.id});
@@ -235,13 +259,15 @@ class GroupService {
       _updateMembers(group.id, (members, _) {
         final me = members[currentUserId];
         final target = members[newAdmin.id];
-        if (me == null || me['role'] != 'admin') throw const NotAdminException();
+        if (me == null || me['role'] != 'admin') {
+          throw const NotAdminException();
+        }
         if (target == null) throw MemberNotFoundException(newAdmin.username);
         me['role'] = 'user';
         target['role'] = 'admin';
       });
 
-  /// Looks the invitee up in `users` by email and creates a pending invite
+  /// Looks the invitee up through the authenticated proxy and creates a pending invite
   /// for them — they must accept it from the Join Group screen. No email is
   /// sent. Returns the invitee's username (or [email] if their profile has
   /// none) so the caller can say who was invited.
@@ -252,7 +278,11 @@ class GroupService {
   ///
   /// Throws [UserNotFoundException] if nobody has signed up with that email
   /// yet, or [NotAdminException] if a non-admin asks for [GroupRole.admin].
-  Future<String> inviteMemberByEmail(Group group, String email, GroupRole role) async {
+  Future<String> inviteMemberByEmail(
+    Group group,
+    String email,
+    GroupRole role,
+  ) async {
     if (role == GroupRole.admin) {
       final current = await _groups.doc(group.id).get();
       if (!current.exists || !isAdmin(Group.fromDoc(current))) {
@@ -260,12 +290,20 @@ class GroupService {
       }
     }
     final trimmed = email.trim().toLowerCase();
-    final matches = await _users.where('email', isEqualTo: trimmed).limit(1).get();
-    if (matches.docs.isEmpty) {
+    final uid = currentUserId;
+    final recipient = _lookupInvitee != null
+        ? await _lookupInvitee(group.id, trimmed)
+        : (await GroupAccessService(
+                auth: _auth,
+              ).get(group.id, 'invitee', email: trimmed))['recipient']
+              as Map<String, dynamic>?;
+    if (_auth.currentUser?.uid != uid) {
+      throw FirebaseAuthException(code: 'user-changed');
+    }
+    if (recipient == null) {
       throw UserNotFoundException(trimmed);
     }
-    final recipient = matches.docs.first;
-    final recipientUsername = recipient.data()['username'];
+    final recipientUsername = recipient['username'];
     final senderUsername = await _currentUsername();
 
     await _invites.add({
@@ -273,7 +311,7 @@ class GroupService {
       'groupName': group.name,
       'senderUid': currentUserId,
       'senderUsername': senderUsername,
-      'recipientUid': recipient.id,
+      'recipientUid': recipient['uid'],
       'recipientEmail': trimmed,
       'role': groupRoleToString(role),
       'status': 'pending',
@@ -290,16 +328,24 @@ class GroupService {
   /// `arrayUnion` + a dotted-path field update let Firestore apply this
   /// server-side against the doc it already has, so only "write" permission
   /// is needed, not "read".
-  Future<void> _joinAsMember(String groupId, {required GroupRole role}) async {
+  Future<void> _joinAsMember(
+    String groupId, {
+    required GroupRole role,
+    String? inviteId,
+  }) async {
     final username = await _currentUsername();
-    await _groups.doc(groupId).update({
+    final batch = _firestore.batch();
+    batch.update(_groups.doc(groupId), {
       'memberIds': FieldValue.arrayUnion([currentUserId]),
       'members.$currentUserId': {
         'username': username,
         'email': currentUserEmail,
         'role': groupRoleToString(role),
+        'inviteId': ?inviteId,
       },
     });
+    if (inviteId != null) batch.delete(_invites.doc(inviteId));
+    await batch.commit();
   }
 
   /// Joins the group whose invite code is [code]. Also accepts a whole
@@ -310,7 +356,10 @@ class GroupService {
     while (input.endsWith('/')) {
       input = input.substring(0, input.length - 1);
     }
-    final trimmed = input.substring(input.lastIndexOf('/') + 1).trim().toUpperCase();
+    final trimmed = input
+        .substring(input.lastIndexOf('/') + 1)
+        .trim()
+        .toUpperCase();
     if (trimmed.isEmpty) return false;
     final mapping = await _inviteCodes.doc(trimmed).get();
     final groupId = mapping.data()?['groupId'] as String?;
@@ -321,9 +370,9 @@ class GroupService {
   }
 
   Future<void> acceptInvite(GroupInvite invite) async {
-    await _joinAsMember(invite.groupId, role: invite.role);
-    await _invites.doc(invite.id).delete();
+    await _joinAsMember(invite.groupId, role: invite.role, inviteId: invite.id);
   }
 
-  Future<void> declineInvite(GroupInvite invite) => _invites.doc(invite.id).delete();
+  Future<void> declineInvite(GroupInvite invite) =>
+      _invites.doc(invite.id).delete();
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'proxy_auth.dart';
 import '../models/trip_location.dart';
 
 class Airport {
@@ -38,7 +39,7 @@ class AirportService {
       '$_proxyUrl/airports',
     ).replace(queryParameters: {'q': query});
     final response = await _client
-        .get(uri)
+        .get(uri, headers: await ProxyAuth.headers())
         .timeout(const Duration(seconds: 10));
     if (response.statusCode != 200) {
       throw Exception('Airport suggestions unavailable');

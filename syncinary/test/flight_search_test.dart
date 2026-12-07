@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:syncinary/pages/flight_search.dart';
 import 'package:syncinary/theme/app_theme.dart';
 
+import 'package:syncinary/pages/amadeus_service.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+
 Widget makeTestableWidget(Widget child) {
   return MaterialApp(
     theme: buildAppTheme(),
@@ -32,6 +35,47 @@ Map<String, dynamic> makeFlight({
     'total_duration': 240,
     'booking_token': 'booking_token_$number',
   };
+}
+
+// Mock booking API responses without making real API requests.
+class FakeBookingService extends AmadeusService {
+  final List<dynamic> bookingOptions;
+
+  FakeBookingService(this.bookingOptions);
+
+  @override
+  Future<List<dynamic>> getBookingOptions({
+    required String origin,
+    required String destination,
+    required String departureDate,
+    required String bookingToken,
+    int adults = 1,
+    String? returnDate,
+  }) async {
+    return bookingOptions;
+  }
+}
+
+// Record URLs without actually opening a browser.
+class FakeUrlLauncher extends UrlLauncherPlatform {
+  final List<String> launchedUrls = [];
+
+  @override
+  Null get linkDelegate => null;
+
+  @override
+  Future<bool> canLaunch(String url) async {
+    return true;
+  }
+
+  @override
+  Future<bool> launchUrl(
+    String url,
+    LaunchOptions options,
+  ) async {
+    launchedUrls.add(url);
+    return true;
+  }
 }
 
 void main() {
@@ -203,4 +247,69 @@ void main() {
     expect(find.text('\$300'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+  '[102-1] Correct booking links are opened for 50 flight options',
+  (tester) async {
+    final originalLauncher = UrlLauncherPlatform.instance;
+    final fakeLauncher = FakeUrlLauncher();
+
+    UrlLauncherPlatform.instance = fakeLauncher;
+
+    addTearDown(() {
+      UrlLauncherPlatform.instance = originalLauncher;
+    });
+
+    // Generate 50 mock booking options with unique URLs.
+    final bookingOptions = List.generate(
+      50,
+      (index) => {
+        'book_with': 'Provider $index',
+        'price': 200 + index,
+        'booking_request': {
+          'url': 'https://example.com/booking/$index',
+        },
+      },
+    );
+
+    await tester.pumpWidget(
+      makeTestableWidget(
+        flight_search(
+          title: 'Flight Results',
+          initialResults: [makeFlight(number: 0)],
+          origin: 'ORD',
+          destination: 'SFO',
+          departureDate: '2026-12-20',
+          adults: 1,
+          service: FakeBookingService(bookingOptions),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    final bookingButton = find.text('View booking options');
+    await tester.ensureVisible(bookingButton);
+    await tester.tap(bookingButton);
+    await tester.pumpAndSettle();
+
+    // Verify each provider opens its corresponding URL.
+    for (int i = 0; i < 50; i++) {
+      final provider = find.text('Provider $i');
+
+      await tester.ensureVisible(provider);
+      await tester.pumpAndSettle();
+      await tester.tap(provider);
+      await tester.pumpAndSettle();
+
+      expect(
+        fakeLauncher.launchedUrls.last,
+        'https://example.com/booking/$i',
+      );
+    }
+
+    expect(fakeLauncher.launchedUrls.length, 50);
+    expect(tester.takeException(), isNull);
+  },
+);
 }

@@ -6,6 +6,8 @@
 !package.json
 !package-lock.json
 !server.js
+!groupAccess.js
+!searchGuard.js
 !airports.js
 !cities.js
 !hotelPlaces.js

@@ -22,8 +22,23 @@ class _Fixture {
 
   final db = FakeFirebaseFirestore();
   final MockFirebaseAuth auth;
-  GroupPreferencesService get service =>
-      GroupPreferencesService(firestore: db, auth: auth);
+  GroupPreferencesService get service => GroupPreferencesService(
+    firestore: db,
+    auth: auth,
+    loadSummary: (groupId) async {
+      final group = (await db.collection('groups').doc(groupId).get()).data()!;
+      final ids = (group['memberIds'] as List).cast<String>();
+      final preferences = await Future.wait(
+        ids.map((id) async {
+          final data = (await db.collection('users').doc(id).get()).data();
+          return UserPreferences.fromMap(
+            (data?['preferences'] as Map?)?.cast<String, dynamic>(),
+          );
+        }),
+      );
+      return GroupPreferencesSummary.fromPreferences(preferences);
+    },
+  );
 
   Future<Group> seed({bool preferences = true}) async {
     await db.collection('groups').doc('trip').set({
@@ -86,7 +101,33 @@ class _ControlledService extends GroupPreferencesService {
   }
 }
 
+class _ScheduleWithSummary extends ScheduleService {
+  _ScheduleWithSummary(this.fixture)
+    : super(firestore: fixture.db, auth: fixture.auth);
+  final _Fixture fixture;
+  @override
+  GroupPreferencesService get groupPreferencesService => fixture.service;
+}
+
 void main() {
+  testWidgets(
+    '[502-4] other members preference changes refresh through the aggregate loader',
+    (tester) async {
+      final fixture = _Fixture();
+      await fixture.seed();
+      await tester.pumpWidget(fixture.page());
+      await tester.pumpAndSettle();
+      expect(find.text('\$1000'), findsOneWidget);
+      await fixture.db.collection('users').doc('bob').update({
+        'preferences.budgetPerPersonUsd': 2000,
+      });
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('\$1500'), findsOneWidget);
+      expect(find.text('\$1000'), findsNothing);
+    },
+  );
+
   testWidgets('[502-1] members see aggregates without individual identities', (
     tester,
   ) async {
@@ -204,7 +245,7 @@ void main() {
           theme: buildAppTheme(),
           home: ScheduleBuilderPage(
             group: group,
-            service: ScheduleService(firestore: fixture.db, auth: fixture.auth),
+            service: _ScheduleWithSummary(fixture),
           ),
         ),
       );
