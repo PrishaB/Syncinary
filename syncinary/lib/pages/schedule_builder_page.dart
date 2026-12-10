@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/travel_cost.dart';
 import '../widgets/page_body.dart';
 import '../models/group.dart';
 import '../models/schedule.dart';
@@ -156,12 +157,17 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
   /// suggested on them, so a day disappears as soon as its last item goes.
   /// Built from the items (not just the day docs) so a day still shows if its
   /// doc is missing.
-  static List<ScheduleDay> _daysWithItems(List<ScheduleDay> dayDocs, List<ScheduleItem> items) {
+  static List<ScheduleDay> _daysWithItems(
+    List<ScheduleDay> dayDocs,
+    List<ScheduleItem> items,
+  ) {
     final docsByKey = {for (final d in dayDocs) d.key: d};
     final days = <ScheduleDay>[];
     for (final key in items.map((i) => i.day).toSet()) {
       final date = docsByKey[key]?.date ?? DateTime.tryParse(key);
-      if (date != null) days.add(docsByKey[key] ?? ScheduleDay(key: key, date: date));
+      if (date != null) {
+        days.add(docsByKey[key] ?? ScheduleDay(key: key, date: date));
+      }
     }
     return days..sort((a, b) => a.date.compareTo(b.date));
   }
@@ -373,6 +379,7 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
         _groupId,
         date: date,
         type: ScheduleItemType.flight,
+        cost: offer['deferExpense'] == true ? null : travelCost(offer['price']),
         title: title,
         details: details,
         location: location,
@@ -416,6 +423,7 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
       _groupId,
       date: selection.checkIn,
       type: ScheduleItemType.hotel,
+      cost: selection.totalCost,
       title: name.length > scheduleItemTitleMaxLength
           ? name.substring(0, scheduleItemTitleMaxLength)
           : name,
@@ -585,8 +593,10 @@ class _ScheduleBuilderPageState extends State<ScheduleBuilderPage> {
               stream: _service.itemsStream(_groupId),
               builder: (context, itemsSnapshot) {
                 final items = itemsSnapshot.data ?? const <ScheduleItem>[];
-                final days =
-                    _daysWithItems(daysSnapshot.data ?? const [], items);
+                final days = _daysWithItems(
+                  daysSnapshot.data ?? const [],
+                  items,
+                );
 
                 final selectedDay = _selectedDay(days);
                 final isAdmin = _isAdmin;

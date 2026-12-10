@@ -82,7 +82,7 @@ class _flightSearchState extends State<flight_search> {
     return '${widget.suggestFlight ? 'Suggesting' : 'Adding'} a flight '
         '${widget.suggestFlight ? 'sends it for admin approval' : 'saves it to your itinerary'}; '
         'it does not book a ticket.'
-        '${_isRoundTripOutbound ? ' Save your outbound flight and continue to select a return.' : ''}';
+        '${_isRoundTripOutbound ? ' Save your outbound flight and continue to select a return. The round-trip cost is copied to the cost splitter when the return is added to the itinerary.' : ''}';
   }
 
   Future<void> _addFlightToItinerary(dynamic offer) async {
@@ -120,7 +120,12 @@ class _flightSearchState extends State<flight_search> {
         }
         if (widget.onFlightSelected != null &&
             !_savedOutboundTokens.contains(departureToken)) {
-          await widget.onFlightSelected!(Map<String, dynamic>.from(offer));
+          // Round-trip prices cover both legs. Copy the final fare only once,
+          // when the return is selected, rather than charging for both legs.
+          await widget.onFlightSelected!({
+            ...Map<String, dynamic>.from(offer),
+            'deferExpense': true,
+          });
           _savedOutboundTokens.add(departureToken);
           if (!mounted) return;
         }

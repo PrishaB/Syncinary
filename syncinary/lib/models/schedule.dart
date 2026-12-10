@@ -67,6 +67,7 @@ class ScheduleDay {
 ///   source: 'ai',              // optional: set on AI-recommended items
 ///   sourceDestination: string, // optional: destination name of an AI item
 ///   location: { name, address, latitude, longitude }, // optional
+///   cost: number, // optional USD travel cost, copied to expenses on approval
 /// }
 /// ```
 class ScheduleItem {
