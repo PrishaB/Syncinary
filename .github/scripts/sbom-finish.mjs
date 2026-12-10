@@ -79,6 +79,8 @@ const jobs = pub.map((c) => async () => {
   } else if (c.name === '_fe_analyzer_shared') {
     // Fallback for this package when pub.dev omits license tags.
     c.licenses = [{ license: { id: 'BSD-3-Clause' } }];
+  } else if (c.name === 'shelf' && c.version === '1.4.3') {
+    c.licenses = [{ license: { id: 'BSD-3-Clause' } }];
   }
 }
 });
