@@ -108,24 +108,10 @@ jobs:
             echo '::error::Cloud Run did not return HTTPS service and tagged revision URLs.'
             exit 1
           fi
-          # Invalid hotel input returns 400 without calling the billed SerpApi API.
-          status=$(curl --silent --show-error --max-time 60 --output /dev/null --write-out '%{http_code}' "$smoke_url/hotels")
-          if [ "$status" != 400 ]; then
-            echo "::error::Proxy smoke check expected HTTP 400, received $status."
-            exit 1
-          fi
-          # Known IATA codes exercise the airport router and catalog without a Google API call.
-          curl --fail --silent --show-error --max-time 60 "$smoke_url/airports?q=IND" \
-            | jq -e '.airports | any(.code == "IND")' > /dev/null
-          # /recommendations must exist and reject a request without an ID token,
-          # before any Firestore or Gemini work.
-          status=$(curl --silent --show-error --max-time 60 --output /dev/null --write-out '%{http_code}' \
-            -X POST -H 'Content-Type: application/json' -d '{}' "$smoke_url/recommendations")
-          if [ "$status" != 401 ]; then
-            echo "::error::Recommendations smoke check expected HTTP 401, received $status."
-            exit 1
-          fi
-          # Promote only the revision that passed both checks, then remove its test tag.
+          # Exchange a signed Firebase custom token for a real user ID token.
+          # Checks keep tokens in memory and delete the temporary Firebase user.
+          node deploymentSmoke.js "$smoke_url"
+          # Promote only the revision that passed all checks, then remove its test tag.
           gcloud run services update-traffic "$CLOUD_RUN_SERVICE" \
             --project="$GOOGLE_CLOUD_PROJECT" \
             --region="$CLOUD_RUN_REGION" \

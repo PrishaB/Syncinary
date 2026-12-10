@@ -129,10 +129,20 @@ service publicly invokable for browser requests.
 The workflow runs proxy lint, tests, and a dependency audit plus Flutter
 analysis and tests before deployment. It deploys a tagged Cloud Run revision
 with `--no-traffic`, then checks its tagged URL before promoting it. It requests
-`/hotels` without parameters and expects HTTP 400; this checks reachability
-without making a billed SerpApi call. It also checks `/airports?q=IND` to verify
-the packaged airport router and catalog without calling Google. Only after
-both checks pass does it send production traffic to that exact revision and
+the search routes without credentials (HTTP 401), then with a real Firebase
+ID token and missing parameters (HTTP 400), without making billed upstream calls.
+`deploymentSmoke.js` signs a custom token using the existing deployment
+service-account key and exchanges it through Firebase Auth for an ID token.
+It reads the web API key from the restored `firebase_options.dart`; that key
+must allow Identity Toolkit requests from the GitHub runner (browser-only
+HTTP-referrer restrictions will block sign-in). No additional GitHub secret or
+permanent test user is required. The temporary user is deleted using its ID
+token in a finally block, including when a route check fails. Abrupt runner
+termination can leave a `deployment-smoke-` user to remove in Firebase Auth.
+It also checks authenticated `/airports?q=IND` to verify the packaged airport
+catalog, and unauthenticated `/recommendations` (HTTP 401). Tokens stay in
+memory and are never printed or written to workflow outputs. Only after
+all checks and user cleanup pass does it send production traffic to that exact revision and
 remove the test tag. A failed smoke check leaves existing production traffic
 unchanged. It then builds and publishes the web app with the stable service URL.
 This does not verify the Maps key: check a
