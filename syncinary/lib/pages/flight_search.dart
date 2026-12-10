@@ -62,6 +62,7 @@ class flight_search extends StatefulWidget {
 
 class _flightSearchState extends State<flight_search> {
   bool _busy = false;
+  final Set<String> _savedOutboundTokens = {};
   late final AmadeusService _service = widget.service ?? AmadeusService();
 
   bool get _isRoundTripOutbound =>
@@ -81,7 +82,7 @@ class _flightSearchState extends State<flight_search> {
     return '${widget.suggestFlight ? 'Suggesting' : 'Adding'} a flight '
         '${widget.suggestFlight ? 'sends it for admin approval' : 'saves it to your itinerary'}; '
         'it does not book a ticket.'
-        '${widget.returnDate != null ? ' Save each leg separately; use Back to revisit the outbound flights.' : ''}';
+        '${_isRoundTripOutbound ? ' Save your outbound flight and continue to select a return.' : ''}';
   }
 
   Future<void> _addFlightToItinerary(dynamic offer) async {
@@ -116,6 +117,12 @@ class _flightSearchState extends State<flight_search> {
         final departureToken = offer['departure_token'] as String?;
         if (departureToken == null) {
           throw Exception('This offer has no departure_token.');
+        }
+        if (widget.onFlightSelected != null &&
+            !_savedOutboundTokens.contains(departureToken)) {
+          await widget.onFlightSelected!(Map<String, dynamic>.from(offer));
+          _savedOutboundTokens.add(departureToken);
+          if (!mounted) return;
         }
         final returnResults = await _service.searchReturnFlights(
           origin: widget.origin,
@@ -336,8 +343,11 @@ class _flightSearchState extends State<flight_search> {
                     offer: offer,
                     isLoading: _busy,
                     buttonLabel: _isRoundTripOutbound
-                        ? 'Choose return flight'
+                        ? widget.onFlightSelected == null
+                              ? 'Choose return flight'
+                              : '${widget.suggestFlight ? 'Suggest' : 'Add'} to itinerary and select return'
                         : 'View booking options',
+                    showSaveButton: !_isRoundTripOutbound,
                     saveLabel: _saveLabel,
                     onSelect: () => _handleOfferTap(offer),
                     onAddToItinerary:
@@ -369,6 +379,7 @@ class _FlightCard extends StatelessWidget {
     required this.buttonLabel,
     required this.saveLabel,
     required this.isLoading,
+    this.showSaveButton = true,
   });
 
   final dynamic offer;
@@ -377,6 +388,7 @@ class _FlightCard extends StatelessWidget {
   final String buttonLabel;
   final String saveLabel;
   final bool isLoading;
+  final bool showSaveButton;
 
   String _formatTime(dynamic value) {
     if (value == null) return '--:--';
@@ -597,6 +609,7 @@ class _FlightCard extends StatelessWidget {
                 ),
               );
 
+              if (!showSaveButton) return selectButton;
               if (constraints.maxWidth < 420) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

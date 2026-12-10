@@ -59,6 +59,7 @@ class _SearchService extends AmadeusService {
   String? checkOut;
   String? departureToken;
   String? bookingToken;
+  bool failReturnSearch = false;
   List<dynamic> bookingOptions = [
     {
       'book_with': 'Test provider',
@@ -100,6 +101,7 @@ class _SearchService extends AmadeusService {
     int adults = 1,
   }) async {
     this.departureToken = departureToken;
+    if (failReturnSearch) throw Exception('Return search failed');
     return [_flight(returning: true)];
   }
 
@@ -292,10 +294,9 @@ void main() {
         await _tap(tester, 'Search Flights');
 
         if (roundTrip) {
-          await _tap(tester, 'Add outbound to itinerary');
+          await _tap(tester, 'Add to itinerary and select return');
           expect(find.byType(flight_search), findsOneWidget);
           expect((await service.itemsStream('trip').first).length, 1);
-          await _tap(tester, 'Choose return flight');
           await _tap(tester, 'View booking options');
           await _tap(tester, 'Add return to itinerary');
         } else {
@@ -607,10 +608,9 @@ void main() {
         ),
       );
 
-      await _tap(tester, 'Suggest outbound to itinerary');
+      expect(find.text('Suggest outbound to itinerary'), findsNothing);
+      await _tap(tester, 'Suggest to itinerary and select return');
       expect(saved, [_flight()]);
-      expect(service.departureToken, isNull);
-      await _tap(tester, 'Choose return flight');
       expect(service.departureToken, 'outbound-token');
       expect(find.text('Select Return Flight'), findsOneWidget);
       await _tap(tester, 'View booking options');
@@ -622,6 +622,55 @@ void main() {
       );
       await _tap(tester, 'Suggest return to itinerary');
       expect(saved, [_flight(), _flight(returning: true)]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    '[101-4] Combined outbound action retries failures and avoids duplicate saves',
+    (tester) async {
+      final service = _SearchService()..failReturnSearch = true;
+      final saved = <Map<String, dynamic>>[];
+      var failSave = true;
+      await tester.pumpWidget(
+        _wrap(
+          flight_search(
+            title: 'Select Outbound Flight',
+            initialResults: [_flight()],
+            origin: 'ORD',
+            destination: 'SFO',
+            departureDate: '2027-01-10',
+            returnDate: '2027-01-12',
+            service: service,
+            onFlightSelected: (flight) async {
+              if (failSave) throw Exception('Save failed');
+              saved.add(flight);
+            },
+          ),
+        ),
+      );
+
+      const label = 'Add to itinerary and select return';
+      await _tap(tester, label);
+      expect(saved, isEmpty);
+      expect(service.departureToken, isNull);
+      expect(find.textContaining('Save failed'), findsOneWidget);
+
+      failSave = false;
+      await _tap(tester, label);
+      expect(saved, [_flight()]);
+      expect(find.text('Select Return Flight'), findsNothing);
+
+      service.failReturnSearch = false;
+      await _tap(tester, label);
+      expect(find.text('Select Return Flight'), findsOneWidget);
+      expect(saved.length, 1);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await _tap(tester, label);
+      expect(find.text('Select Return Flight'), findsOneWidget);
+      expect(saved.length, 1);
       expect(tester.takeException(), isNull);
     },
   );
