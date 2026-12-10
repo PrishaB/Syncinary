@@ -614,7 +614,9 @@ class _FlightCard extends StatelessWidget {
                 ),
               );
 
-              if (!showSaveButton) return selectButton;
+              if (!showSaveButton) {
+                return SizedBox(width: double.infinity, child: selectButton);
+              }
               if (constraints.maxWidth < 420) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
