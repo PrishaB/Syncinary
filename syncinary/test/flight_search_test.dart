@@ -312,4 +312,134 @@ void main() {
     expect(tester.takeException(), isNull);
   },
 );
+
+testWidgets(
+  '[102-2] Missing booking token does not launch a URL',
+  (tester) async {
+    final originalLauncher = UrlLauncherPlatform.instance;
+    final fakeLauncher = FakeUrlLauncher();
+
+    UrlLauncherPlatform.instance = fakeLauncher;
+
+    addTearDown(() {
+      UrlLauncherPlatform.instance = originalLauncher;
+    });
+
+    // Create a mock flight with a null booking token.
+    final flight = makeFlight(number: 0);
+    flight['booking_token'] = null;
+
+    await tester.pumpWidget(
+      makeTestableWidget(
+        flight_search(
+          title: 'Flight Results',
+          initialResults: [flight],
+          origin: 'ORD',
+          destination: 'SFO',
+          departureDate: '2026-12-20',
+          adults: 1,
+          service: FakeBookingService([]),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    // Attempt to view booking options.
+    final bookingButton = find.text('View booking options');
+
+    await tester.ensureVisible(bookingButton);
+    await tester.tap(bookingButton);
+    await tester.pumpAndSettle();
+
+    // Verify that no URL was launched.
+    expect(fakeLauncher.launchedUrls, isEmpty);
+
+    // Verify that an error message is displayed.
+    expect(
+      find.textContaining('no booking_token'),
+      findsOneWidget,
+    );
+
+    // Verify that the application does not crash.
+    expect(tester.takeException(), isNull);
+  },
+);
+
+testWidgets(
+  '[102-2] Null booking URL uses Google Flights fallback',
+  (tester) async {
+    final originalLauncher = UrlLauncherPlatform.instance;
+    final fakeLauncher = FakeUrlLauncher();
+
+    UrlLauncherPlatform.instance = fakeLauncher;
+
+    addTearDown(() {
+      UrlLauncherPlatform.instance = originalLauncher;
+    });
+
+    // Create mock booking data with a null provider URL.
+    final bookingOptions = [
+      {
+        'book_with': 'Test Provider',
+        'price': 250,
+        'booking_request': {
+          'url': null,
+        },
+      },
+    ];
+
+    await tester.pumpWidget(
+      makeTestableWidget(
+        flight_search(
+          title: 'Flight Results',
+          initialResults: [makeFlight(number: 0)],
+          origin: 'ORD',
+          destination: 'SFO',
+          departureDate: '2026-12-20',
+          adults: 1,
+          service: FakeBookingService(bookingOptions),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    // Open the booking options.
+    final bookingButton = find.text('View booking options');
+
+    await tester.ensureVisible(bookingButton);
+    await tester.tap(bookingButton);
+    await tester.pumpAndSettle();
+
+    // Verify that the fallback option is displayed.
+    expect(
+      find.textContaining('Find this option on Google Flights'),
+      findsOneWidget,
+    );
+
+    // Select the booking provider.
+    final provider = find.text('Test Provider');
+
+    await tester.ensureVisible(provider);
+    await tester.tap(provider);
+    await tester.pumpAndSettle();
+
+    // Verify that exactly one fallback URL was launched.
+    expect(fakeLauncher.launchedUrls.length, 1);
+
+    final uri = Uri.parse(fakeLauncher.launchedUrls.single);
+
+    // Verify that the fallback URL is correct.
+    expect(uri.scheme, 'https');
+    expect(uri.host, 'www.google.com');
+    expect(uri.path, '/travel/flights');
+    expect(
+      uri.queryParameters['q'],
+      'flights from ORD to SFO',
+    );
+
+    expect(tester.takeException(), isNull);
+  },
+);
 }
