@@ -128,13 +128,13 @@ service publicly invokable for browser requests.
 
 The workflow runs proxy lint, tests, and a dependency audit plus Flutter
 analysis and tests before deployment. It deploys a tagged Cloud Run revision
-with `--no-traffic`, then checks its tagged URL before promoting it. It requests
-`/hotels` without parameters and expects HTTP 400; this checks reachability
-without making a billed SerpApi call. It also checks `/airports?q=IND` to verify
-the packaged airport router and catalog without calling Google. Only after
-both checks pass does it send production traffic to that exact revision and
-remove the test tag. A failed smoke check leaves existing production traffic
-unchanged. It then builds and publishes the web app with the stable service URL.
+with `--no-traffic`, then checks its tagged URL before promoting it. It probes
+`/hotels` and `/airports?q=IND` without a Firebase ID token and expects HTTP
+401, confirming the deployed proxy rejects anonymous search requests before
+making paid API calls. Only after the smoke checks pass does it send production
+traffic to that exact revision and remove the test tag. A failed smoke check
+leaves existing production traffic unchanged. It then builds and publishes the
+web app with the stable service URL.
 This does not verify the Maps key: check a
 city such as Indianapolis in the deployed app to exercise Google Places.
 Check flights and hotels in the deployed app after publishing a release.
@@ -143,9 +143,9 @@ Cloud Run and Hosting updates are sequential, not atomic: if the web build or
 Hosting deployment fails, the new proxy revision remains live. Keep proxy
 routes compatible with the previous frontend release.
 
-The current proxy has public, unauthenticated search routes. Anyone who knows
-the URL can consume the SerpApi quota; the three-instance limit is not a
-request quota. Authentication and rate limiting are separate backend work.
+Search routes require a verified Firebase ID token and are rate-limited by IP
+and user. The three-instance limit is not a substitute for these request
+limits.
 The `/recommendations` route is not implemented yet; deploying does not add it.
 
 ## `llmDataFilter.js`

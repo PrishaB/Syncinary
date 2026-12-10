@@ -108,15 +108,18 @@ jobs:
             echo '::error::Cloud Run did not return HTTPS service and tagged revision URLs.'
             exit 1
           fi
-          # Invalid hotel input returns 400 without calling the billed SerpApi API.
+          # Search routes require Firebase auth; reject anonymous probes before any paid API call.
           status=$(curl --silent --show-error --max-time 60 --output /dev/null --write-out '%{http_code}' "$smoke_url/hotels")
-          if [ "$status" != 400 ]; then
-            echo "::error::Proxy smoke check expected HTTP 400, received $status."
+          if [ "$status" != 401 ]; then
+            echo "::error::Proxy smoke check expected HTTP 401 from /hotels, received $status."
             exit 1
           fi
-          # Known IATA codes exercise the airport router and catalog without a Google API call.
-          curl --fail --silent --show-error --max-time 60 "$smoke_url/airports?q=IND" \
-            | jq -e '.airports | any(.code == "IND")' > /dev/null
+          status=$(curl --silent --show-error --max-time 60 --output /dev/null --write-out '%{http_code}' \
+            "$smoke_url/airports?q=IND")
+          if [ "$status" != 401 ]; then
+            echo "::error::Proxy smoke check expected HTTP 401 from /airports, received $status."
+            exit 1
+          fi
           # /recommendations must exist and reject a request without an ID token,
           # before any Firestore or Gemini work.
           status=$(curl --silent --show-error --max-time 60 --output /dev/null --write-out '%{http_code}' \
