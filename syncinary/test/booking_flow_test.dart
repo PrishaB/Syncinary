@@ -21,6 +21,7 @@ import 'package:syncinary/services/search_location_service.dart';
 import 'package:syncinary/models/schedule.dart';
 import 'package:syncinary/services/recommendation_service.dart';
 import 'package:syncinary/services/schedule_service.dart';
+import 'package:syncinary/services/expense_service.dart';
 import 'package:syncinary/theme/app_theme.dart';
 import 'package:syncinary/widgets/airport_search_field.dart';
 
@@ -59,6 +60,7 @@ class _SearchService extends AmadeusService {
   String? checkOut;
   String? departureToken;
   String? bookingToken;
+  bool failReturnSearch = false;
   List<dynamic> bookingOptions = [
     {
       'book_with': 'Test provider',
@@ -100,6 +102,7 @@ class _SearchService extends AmadeusService {
     int adults = 1,
   }) async {
     this.departureToken = departureToken;
+    if (failReturnSearch) throw Exception('Return search failed');
     return [_flight(returning: true)];
   }
 
@@ -161,6 +164,8 @@ Future<void> _tap(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+late FakeFirebaseFirestore bookingFirestore;
+
 Future<({ScheduleService service, State plannerState})> _openPlanner(
   WidgetTester tester,
   AmadeusService searchService, {
@@ -168,9 +173,16 @@ Future<({ScheduleService service, State plannerState})> _openPlanner(
   SearchLocationService? locations,
 }) async {
   final service = ScheduleService(
-    firestore: FakeFirebaseFirestore(),
+    firestore: bookingFirestore = FakeFirebaseFirestore(),
     auth: MockFirebaseAuth(signedIn: true, mockUser: MockUser(uid: 'me')),
   );
+  await bookingFirestore.collection('groups').doc('trip').set({
+    'memberIds': ['me', 'friend'],
+    'members': {
+      'me': {'username': 'Me', 'role': role.name},
+      'friend': {'username': 'Friend', 'role': 'user'},
+    },
+  });
   final group = Group(
     id: 'trip',
     name: 'Test Trip',
@@ -292,10 +304,9 @@ void main() {
         await _tap(tester, 'Search Flights');
 
         if (roundTrip) {
-          await _tap(tester, 'Add outbound to itinerary');
+          await _tap(tester, 'Add to itinerary and select return');
           expect(find.byType(flight_search), findsOneWidget);
           expect((await service.itemsStream('trip').first).length, 1);
-          await _tap(tester, 'Choose return flight');
           await _tap(tester, 'View booking options');
           await _tap(tester, 'Add return to itinerary');
         } else {
@@ -314,6 +325,16 @@ void main() {
         );
         expect(find.byType(Dialog), findsNothing);
         final items = await service.itemsStream('trip').first;
+        final expenses = await ExpenseService(
+          firestore: bookingFirestore,
+          auth: MockFirebaseAuth(signedIn: true, mockUser: MockUser(uid: 'me')),
+        ).expensesStream('trip').first;
+        expect(expenses.length, 1);
+        expect(expenses.single.amount, 300);
+        expect(expenses.single.split.amountsFor(300), {
+          'me': 150,
+          'friend': 150,
+        });
         expect(items.length, roundTrip ? 2 : 1);
         expect(items.first.location?.name, 'SFO Airport');
         expect(items.first.location?.latitude, 37.62);
@@ -378,7 +399,22 @@ void main() {
         expect(item.location?.latitude, 41.88);
         expect(item.location?.longitude, -87.63);
         expect(item.isSuggestion, role == GroupRole.user);
+        final expenses = ExpenseService(
+          firestore: bookingFirestore,
+          auth: MockFirebaseAuth(signedIn: true, mockUser: MockUser(uid: 'me')),
+        );
+        if (item.isSuggestion) {
+          expect(await expenses.expensesStream('trip').first, isEmpty);
+        }
         if (item.isSuggestion) await service.approveItem('trip', item.id);
+        final savedExpense =
+            (await expenses.expensesStream('trip').first).single;
+        final nights = DateTime.parse(
+          search.checkOut!,
+        ).difference(DateTime.parse(search.checkIn!)).inDays;
+        expect(savedExpense.amount, 150 * nights);
+        expect(savedExpense.splitWith, ['me', 'friend']);
+        expect(savedExpense.splitPercentages, isNull);
         await _verifyMap(tester, service);
         expect(tester.takeException(), isNull);
       },
@@ -607,10 +643,11 @@ void main() {
         ),
       );
 
-      await _tap(tester, 'Suggest outbound to itinerary');
-      expect(saved, [_flight()]);
-      expect(service.departureToken, isNull);
-      await _tap(tester, 'Choose return flight');
+      expect(find.text('Suggest outbound to itinerary'), findsNothing);
+      await _tap(tester, 'Suggest to itinerary and select return');
+      expect(saved, [
+        {..._flight(), 'deferExpense': true},
+      ]);
       expect(service.departureToken, 'outbound-token');
       expect(find.text('Select Return Flight'), findsOneWidget);
       await _tap(tester, 'View booking options');
@@ -621,7 +658,61 @@ void main() {
         findsOneWidget,
       );
       await _tap(tester, 'Suggest return to itinerary');
-      expect(saved, [_flight(), _flight(returning: true)]);
+      expect(saved, [
+        {..._flight(), 'deferExpense': true},
+        _flight(returning: true),
+      ]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    '[101-4] Combined outbound action retries failures and avoids duplicate saves',
+    (tester) async {
+      final service = _SearchService()..failReturnSearch = true;
+      final saved = <Map<String, dynamic>>[];
+      var failSave = true;
+      await tester.pumpWidget(
+        _wrap(
+          flight_search(
+            title: 'Select Outbound Flight',
+            initialResults: [_flight()],
+            origin: 'ORD',
+            destination: 'SFO',
+            departureDate: '2027-01-10',
+            returnDate: '2027-01-12',
+            service: service,
+            onFlightSelected: (flight) async {
+              if (failSave) throw Exception('Save failed');
+              saved.add(flight);
+            },
+          ),
+        ),
+      );
+
+      const label = 'Add to itinerary and select return';
+      await _tap(tester, label);
+      expect(saved, isEmpty);
+      expect(service.departureToken, isNull);
+      expect(find.textContaining('Save failed'), findsOneWidget);
+
+      failSave = false;
+      await _tap(tester, label);
+      expect(saved, [
+        {..._flight(), 'deferExpense': true},
+      ]);
+      expect(find.text('Select Return Flight'), findsNothing);
+
+      service.failReturnSearch = false;
+      await _tap(tester, label);
+      expect(find.text('Select Return Flight'), findsOneWidget);
+      expect(saved.length, 1);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await _tap(tester, label);
+      expect(find.text('Select Return Flight'), findsOneWidget);
+      expect(saved.length, 1);
       expect(tester.takeException(), isNull);
     },
   );

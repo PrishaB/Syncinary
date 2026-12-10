@@ -11,6 +11,7 @@ import 'expense_split.dart';
 ///   splitWith: [uid, ...],   // defaults to [addedBy]
 ///   splitPercentages: {uid: number, ...}, // optional; otherwise split equally
 ///   createdAt: Timestamp,
+///   scheduleItemId: string, // optional: travel item that created this expense
 /// }
 /// ```
 class Expense {

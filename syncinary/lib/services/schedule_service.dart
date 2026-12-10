@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/group.dart';
 import '../models/schedule.dart';
+import '../models/travel_cost.dart';
 import 'group_preferences_service.dart';
 import '../models/trip_location.dart';
 import 'recommendation_to_schedule.dart';
@@ -15,8 +16,8 @@ import 'recommendation_to_schedule.dart';
 /// `models/schedule.dart`.
 class ScheduleService {
   ScheduleService({FirebaseFirestore? firestore, FirebaseAuth? auth})
-      : _firestore = firestore ?? FirebaseFirestore.instance,
-        _auth = auth ?? FirebaseAuth.instance;
+    : _firestore = firestore ?? FirebaseFirestore.instance,
+      _auth = auth ?? FirebaseAuth.instance;
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
@@ -87,17 +88,61 @@ class ScheduleService {
     String details = '',
     ScheduleItemStatus status = ScheduleItemStatus.approved,
     TripLocation? location,
+    double? cost,
   }) {
     if (location != null && !location.isValid) {
       throw ArgumentError('Invalid trip location');
     }
+    if (cost != null &&
+        (travelCost(cost) == null || type == ScheduleItemType.activity)) {
+      throw ArgumentError('Enter a valid flight or hotel cost.');
+    }
     final batch = _firestore.batch();
     final dayKey = _setDay(batch, groupId, date);
-    batch.set(_items(groupId).doc(), {
+    final item = _items(groupId).doc();
+    batch.set(item, {
       ..._itemData(dayKey, type, title, details, status),
       if (location != null) 'location': location.toMap(),
+      if (cost != null) 'cost': travelCost(cost),
     });
+    if (cost != null && status == ScheduleItemStatus.approved) {
+      return _commitWithExpense(batch, groupId, item.id, title, cost);
+    }
     return batch.commit();
+  }
+
+  Map<String, dynamic> _travelExpenseData(
+    Group group,
+    String itemId,
+    String title,
+    double cost,
+  ) {
+    final member = group.memberById(currentUserId);
+    if (member == null) throw StateError('You are no longer in this group.');
+    return {
+      'name': title.trim(),
+      'amount': travelCost(cost),
+      'addedBy': currentUserId,
+      'addedByUsername': member.username,
+      'splitWith': group.members.map((member) => member.id).toList(),
+      'scheduleItemId': itemId,
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+  }
+
+  Future<void> _commitWithExpense(
+    WriteBatch batch,
+    String groupId,
+    String itemId,
+    String title,
+    double cost,
+  ) async {
+    final group = Group.fromDoc(await _group(groupId).get());
+    batch.set(
+      _group(groupId).collection('expenses').doc(itemId),
+      _travelExpenseData(group, itemId, title, cost),
+    );
+    await batch.commit();
   }
 
   /// Most writes Firestore allows in one batch.
@@ -142,22 +187,36 @@ class ScheduleService {
     String title,
     String details,
     ScheduleItemStatus status,
-  ) =>
-      {
-        'day': dayKey,
-        'type': scheduleItemTypeToString(type),
-        'title': title,
-        'details': details,
-        'addedBy': currentUserId,
-        'status': scheduleItemStatusToString(status),
-        'createdAt': FieldValue.serverTimestamp(),
-      };
+  ) => {
+    'day': dayKey,
+    'type': scheduleItemTypeToString(type),
+    'title': title,
+    'details': details,
+    'addedBy': currentUserId,
+    'status': scheduleItemStatusToString(status),
+    'createdAt': FieldValue.serverTimestamp(),
+  };
 
   /// Admin only: moves a suggestion onto the itinerary. Rejecting one is
   /// [deleteItem].
-  Future<void> approveItem(String groupId, String itemId) => _items(groupId)
-      .doc(itemId)
-      .update({'status': scheduleItemStatusToString(ScheduleItemStatus.approved)});
+  Future<void> approveItem(
+    String groupId,
+    String itemId,
+  ) => _firestore.runTransaction((transaction) async {
+    final ref = _items(groupId).doc(itemId);
+    final item = (await transaction.get(ref)).data();
+    if (item == null) throw StateError('This itinerary item no longer exists.');
+    if (item['status'] != 'suggested') return;
+    final cost = travelCost(item['cost']);
+    if (cost != null && (item['type'] == 'flight' || item['type'] == 'hotel')) {
+      final group = Group.fromDoc(await transaction.get(_group(groupId)));
+      transaction.set(
+        _group(groupId).collection('expenses').doc(itemId),
+        _travelExpenseData(group, itemId, item['title'] as String, cost),
+      );
+    }
+    transaction.update(ref, {'status': 'approved'});
+  });
 
   /// Saves edits to an item, moving it to [date] (and creating that day) if
   /// the date changed. The day it moved from is removed if that left it empty.
@@ -185,7 +244,9 @@ class ScheduleService {
       if (clearLocation) 'location': FieldValue.delete(),
     });
     await batch.commit();
-    if (oldDay != null && oldDay != dayKey) await _removeDayIfEmpty(groupId, oldDay);
+    if (oldDay != null && oldDay != dayKey) {
+      await _removeDayIfEmpty(groupId, oldDay);
+    }
   }
 
   /// Removes an item (also how a suggestion is rejected or withdrawn), and
@@ -199,7 +260,10 @@ class ScheduleService {
 
   /// Admin only: updates the location, preserving concurrent title/date edits.
   Future<void> setItemLocation(
-      String groupId, String itemId, TripLocation location) async {
+    String groupId,
+    String itemId,
+    TripLocation location,
+  ) async {
     if (!location.isValid) throw ArgumentError('Invalid trip location');
     final uid = _auth.currentUser?.uid;
     if (uid == null) throw StateError('Only trip admins can change locations.');
@@ -234,8 +298,9 @@ class ScheduleService {
   /// delete days, so when a member withdraws the last suggestion the doc
   /// stays; the page hides days without items, so it doesn't show either way.
   Future<void> _removeDayIfEmpty(String groupId, String dayKey) async {
-    final remaining =
-        await _items(groupId).where('day', isEqualTo: dayKey).limit(1).get();
+    final remaining = await _items(
+      groupId,
+    ).where('day', isEqualTo: dayKey).limit(1).get();
     if (remaining.docs.isNotEmpty) return;
     try {
       await _days(groupId).doc(dayKey).delete();
